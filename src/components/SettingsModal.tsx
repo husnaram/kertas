@@ -1,36 +1,29 @@
 import { useEffect, useState } from "react";
 import type { PanelSide } from "@/hooks/useResizableSidebar";
 import type { TabSize } from "@/lib/tabSize";
-import { X, SlidersHorizontal, Palette, Keyboard, Info, Sparkles, LucideIcon } from "lucide-react";
+import { X, SlidersHorizontal, Palette, Keyboard, Info, LucideIcon } from "lucide-react";
 import { cn } from "cn";
 import { useExitAnimation } from "@/hooks/useExitAnimation";
 import { KeymapAction } from "@/lib/keymaps";
-import { UpdateStatus } from "@/hooks/useAppUpdater";
 import GeneralSettings from "./settings/GeneralSettings";
 import { Appearance, Theme, paletteFor } from "@/lib/appearance";
 import type { VimBarStyle } from "@/lib/vimBar";
 import AppearanceSettings from "./settings/AppearanceSettings";
 import KeymapSettings from "./settings/KeymapSettings";
 import InfoSettings from "./settings/InfoSettings";
-import AiSettings from "./settings/AiSettings";
-import type { ModelChoices } from "@/lib/ai/modelChoice";
-import type { MemoryStore } from "@/lib/ai/memory";
 import type { SpellLanguage } from "@/lib/spellDictionaries";
 
-type SettingsSection = "general" | "appearance" | "keymaps" | "ai" | "info";
+type SettingsSection = "general" | "appearance" | "keymaps" | "info";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon }[] = [
   { id: "general", label: "General", icon: SlidersHorizontal },
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "keymaps", label: "Keymaps", icon: Keyboard },
-  { id: "ai", label: "AI", icon: Sparkles },
   { id: "info", label: "Info", icon: Info },
 ];
 
 interface SettingsModalProps {
   isOpen: boolean;
-  /** The pane to open on, when something asked for one. */
-  initialSection?: SettingsSection;
   onClose: () => void;
   vimEnabled: boolean;
   setVimEnabled: (enabled: boolean) => void;
@@ -49,8 +42,6 @@ interface SettingsModalProps {
   sectionGuides: boolean;
   noteTitles: boolean;
   setNoteTitles: (enabled: boolean) => void;
-  terminalApp: string;
-  setTerminalApp: (app: string) => void;
   setSectionGuides: (enabled: boolean) => void;
   zenDimming: boolean;
   setZenDimming: (enabled: boolean) => void;
@@ -63,8 +54,6 @@ interface SettingsModalProps {
   setCompactMode: (enabled: boolean) => void;
   sidebarSide: PanelSide;
   setSidebarSide: (side: PanelSide) => void;
-  autoUpdateEnabled: boolean;
-  setAutoUpdateEnabled: (enabled: boolean) => void;
   editorFont: string;
   setEditorFont: (font: string) => void;
   uiFont: string;
@@ -81,27 +70,11 @@ interface SettingsModalProps {
   setKeymapBinding: (action: KeymapAction, binding: string) => void;
   resetKeymapBinding: (action: KeymapAction) => void;
   resetAllKeymaps: () => void;
-  updateStatus: UpdateStatus;
   appVersion: string | null;
-  onCheckUpdates: () => void;
-  onOpenDownloadPage: () => void;
-  onOpenChangelog: () => void;
-  vaultPath: string | null;
-  aiSendWholeNote: boolean;
-  setAiSendWholeNote: (enabled: boolean) => void;
-  aiEnabled: boolean;
-  setAiEnabled: (enabled: boolean) => void;
-  aiModelChoices: ModelChoices;
-  setAiModelChoices: (choices: ModelChoices) => void;
-  aiInstructions: string;
-  setAiInstructions: (instructions: string) => void;
-  aiMemory: MemoryStore;
-  setAiMemory: (memory: MemoryStore) => void;
 }
 
 export default function SettingsModal({
   isOpen,
-  initialSection,
   onClose,
   vimEnabled,
   setVimEnabled,
@@ -121,8 +94,6 @@ export default function SettingsModal({
   setSectionGuides,
   noteTitles,
   setNoteTitles,
-  terminalApp,
-  setTerminalApp,
   zenDimming,
   setZenDimming,
   appearance,
@@ -133,8 +104,6 @@ export default function SettingsModal({
   setCompactMode,
   sidebarSide,
   setSidebarSide,
-  autoUpdateEnabled,
-  setAutoUpdateEnabled,
   editorFont,
   setEditorFont,
   uiFont,
@@ -151,30 +120,9 @@ export default function SettingsModal({
   setKeymapBinding,
   resetKeymapBinding,
   resetAllKeymaps,
-  updateStatus,
   appVersion,
-  onCheckUpdates,
-  onOpenDownloadPage,
-  onOpenChangelog,
-  vaultPath,
-  aiSendWholeNote,
-  setAiSendWholeNote,
-  aiEnabled,
-  setAiEnabled,
-  aiModelChoices,
-  setAiModelChoices,
-  aiInstructions,
-  setAiInstructions,
-  aiMemory,
-  setAiMemory,
 }: SettingsModalProps) {
   const [activeSection, setActiveSection] = useState<SettingsSection>("general");
-
-  // Opened from somewhere that wants a particular pane - the AI panel's
-  // "Set up" - it opens on that one.
-  useEffect(() => {
-    if (isOpen && initialSection) setActiveSection(initialSection);
-  }, [isOpen, initialSection]);
   const { isMounted, isClosing } = useExitAnimation(isOpen);
 
   useEffect(() => {
@@ -259,8 +207,6 @@ export default function SettingsModal({
                 setSectionGuides={setSectionGuides}
                 noteTitles={noteTitles}
                 setNoteTitles={setNoteTitles}
-                terminalApp={terminalApp}
-                setTerminalApp={setTerminalApp}
                 zenDimming={zenDimming}
                 setZenDimming={setZenDimming}
               />
@@ -300,33 +246,7 @@ export default function SettingsModal({
               />
             )}
 
-            {activeSection === "ai" && (
-              <AiSettings
-                enabled={aiEnabled}
-                setEnabled={setAiEnabled}
-                vaultPath={vaultPath}
-                sendWholeNote={aiSendWholeNote}
-                setSendWholeNote={setAiSendWholeNote}
-                modelChoices={aiModelChoices}
-                setModelChoices={setAiModelChoices}
-                instructions={aiInstructions}
-                setInstructions={setAiInstructions}
-                memory={aiMemory}
-                setMemory={setAiMemory}
-              />
-            )}
-
-            {activeSection === "info" && (
-              <InfoSettings
-                autoUpdateEnabled={autoUpdateEnabled}
-                setAutoUpdateEnabled={setAutoUpdateEnabled}
-                updateStatus={updateStatus}
-                appVersion={appVersion}
-                onCheckUpdates={onCheckUpdates}
-                onOpenDownloadPage={onOpenDownloadPage}
-                onOpenChangelog={onOpenChangelog}
-              />
-            )}
+            {activeSection === "info" && <InfoSettings appVersion={appVersion} />}
           </div>
         </div>
       </div>

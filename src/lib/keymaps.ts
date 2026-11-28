@@ -10,7 +10,6 @@ export type KeymapAction =
   | "open-settings"
   | "quick-settings"
   | "toggle-vim-mode"
-  | "check-updates"
   | "increase-font-size"
   | "decrease-font-size"
   | "next-tab"
@@ -41,9 +40,7 @@ export type KeymapAction =
   | "heading-none"
   | "go-back"
   | "go-forward"
-  | "toggle-zen-mode"
-  | "toggle-ai-panel"
-  | "ai-edit-selection";
+  | "toggle-zen-mode";
 
 export interface KeymapDefinition {
   id: KeymapAction;
@@ -109,12 +106,6 @@ export const KEYMAP_ACTIONS: KeymapDefinition[] = [
     label: "Toggle Vim Mode",
     description: "Enable or disable Vim keybindings",
     defaultBinding: "mod+shift+v",
-  },
-  {
-    id: "check-updates",
-    label: "Check for Updates",
-    description: "Check for a new version of nuza",
-    defaultBinding: "mod+shift+u",
   },
   {
     id: "increase-font-size",
@@ -307,19 +298,6 @@ export const KEYMAP_ACTIONS: KeymapDefinition[] = [
     label: "Zen Mode",
     description: "Hide everything but the note, and dim all but the paragraph you are in",
     defaultBinding: "mod+.",
-  },
-  {
-    // mod+l is where people who have used an AI editor already reach.
-    id: "toggle-ai-panel",
-    label: "Ask AI",
-    description: "Open the AI panel, with the selection and the note as context",
-    defaultBinding: "mod+l",
-  },
-  {
-    id: "ai-edit-selection",
-    label: "Edit Selection with AI",
-    description: "Ask for a change to the selected text, straight into the AI panel",
-    defaultBinding: "mod+shift+l",
   },
 ];
 

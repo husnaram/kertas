@@ -1,13 +1,10 @@
 import { memo, useState } from "react";
-import { ArrowDownCircle, ChevronDown, PanelLeft, RefreshCw, Save, Settings } from "lucide-react";
-import { UpdateStatus } from "@/hooks/useAppUpdater";
+import { ChevronDown, PanelLeft, Save, Settings } from "lucide-react";
 import { isMacPlatform } from "@/lib/platform";
 import TabBar from "./TabBar";
 import ContextMenu, { ContextMenuItem } from "./Sidebar/ContextMenu";
 
 interface EditorHeaderProps {
-  updateStatus: UpdateStatus;
-  version: string | null;
   openPaths: string[];
   currentFile: string;
   dirtyPaths: ReadonlySet<string>;
@@ -19,8 +16,6 @@ interface EditorHeaderProps {
   onTabMenu: (path: string, x: number, y: number) => void;
   /** A tab let go of outside the window: it leaves for a window of its own. */
   onTearOffTab: (path: string, frame: { x: number; y: number; width: number; height: number }) => void;
-  onCheckUpdates: () => void;
-  onInstallUpdate: () => void;
   onOpenSettings: () => void;
   onSave: () => void;
   onToggleSidebar: () => void;
@@ -76,109 +71,8 @@ function NotePicker({
   );
 }
 
-/** Short label shown next to the update icon for states worth surfacing. */
-function updateLabel(status: UpdateStatus, version: string | null) {
-  switch (status.state) {
-    case "checking":
-      return "Checking…";
-    case "up-to-date":
-      return "Up to date";
-    case "error":
-      return "Update failed";
-    case "downloading":
-      return status.progress === null
-        ? `Downloading v${status.version}`
-        : `Downloading v${status.version} ${status.progress}%`;
-    default:
-      return version ? `v${version}` : null;
-  }
-}
-
-/**
- * The version/update control: checks for updates, or offers a restart once one is
- * downloaded. On macOS our builds aren't notarized, so the plugin's self-install
- * gets silently blocked by Gatekeeper - instead of a button that appears to do
- * nothing, mac users just see a quiet "Update available" hint that opens Settings,
- * where they're guided through downloading the new build by hand.
- */
-function UpdateButton({
-  status,
-  version,
-  onCheckUpdates,
-  onInstallUpdate,
-  onOpenSettings,
-}: {
-  status: UpdateStatus;
-  version: string | null;
-  onCheckUpdates: () => void;
-  onInstallUpdate: () => void;
-  onOpenSettings: () => void;
-}) {
-  if (isMacPlatform()) {
-    if (status.state !== "available") {
-      return version ? <span className="text-xs text-gray-400 tabular-nums">{`v${version}`}</span> : null;
-    }
-
-    return (
-      <button
-        data-tauri-drag-region="false"
-        className="flex items-center gap-1.5 rounded-full bg-[var(--nuza-accent)] px-2.5 py-0.5 text-xs font-medium text-black hover:bg-[var(--nuza-accent-strong)] cursor-pointer transition-colors"
-        onClick={onOpenSettings}
-        title={`nuza v${status.version} is available - open Settings to download it`}
-      >
-        <ArrowDownCircle size={12} />
-        Update available
-      </button>
-    );
-  }
-
-  if (status.state === "ready" || status.state === "installing") {
-    const failed = status.state === "ready" && !!status.installError;
-    return (
-      <button
-        data-tauri-drag-region="false"
-        className={`flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium text-black cursor-pointer transition-colors disabled:cursor-default disabled:opacity-70 ${
-          failed
-            ? "bg-red-400 hover:bg-red-300"
-            : "bg-[var(--nuza-accent)] hover:bg-[var(--nuza-accent-strong)]"
-        }`}
-        onClick={onInstallUpdate}
-        disabled={status.state === "installing"}
-        title={failed ? `Install failed: ${status.installError}` : `Restart to update to v${status.version}`}
-      >
-        <ArrowDownCircle size={12} />
-        {status.state === "installing"
-          ? "Installing…"
-          : failed
-            ? "Install failed - retry"
-            : "Restart to update"}
-      </button>
-    );
-  }
-
-  const busy = status.state === "checking" || status.state === "downloading";
-  const label = updateLabel(status, version);
-
-  return (
-    <button
-      data-tauri-drag-region="false"
-      className={`flex items-center gap-1.5 text-sm hover:text-white cursor-pointer transition-colors disabled:cursor-default ${
-        status.state === "error" ? "text-[var(--nuza-accent)]" : "text-gray-400"
-      }`}
-      onClick={onCheckUpdates}
-      disabled={busy}
-      title={status.state === "error" ? status.message : "Check for updates"}
-    >
-      <RefreshCw size={14} className={busy ? "animate-spin" : ""} />
-      {label && <span className="text-xs tabular-nums">{label}</span>}
-    </button>
-  );
-}
-
 /** The draggable title bar: app name on the left, action buttons on the right. */
 function EditorHeader({
-  updateStatus,
-  version,
   openPaths,
   currentFile,
   dirtyPaths,
@@ -188,8 +82,6 @@ function EditorHeader({
   onReorderTabs,
   onTabMenu,
   onTearOffTab,
-  onCheckUpdates,
-  onInstallUpdate,
   onOpenSettings,
   onSave,
   onToggleSidebar,
@@ -230,14 +122,6 @@ function EditorHeader({
       )}
 
       <div className="ml-auto flex shrink-0 items-center gap-3">
-        <UpdateButton
-          status={updateStatus}
-          version={version}
-          onCheckUpdates={onCheckUpdates}
-          onInstallUpdate={onInstallUpdate}
-          onOpenSettings={onOpenSettings}
-        />
-
         <button
           data-tauri-drag-region="false"
           className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-white cursor-pointer transition-colors"

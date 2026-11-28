@@ -213,8 +213,6 @@ interface SidebarProps {
   showTitles?: boolean;
   /** The search's keyboard shortcut, as menus show it, for the hint in the field. */
   searchShortcut?: string;
-  /** Opens a folder of the vault in the terminal chosen in Settings. */
-  onOpenInTerminal?: (path: string) => void;
   onDelete: (path: string) => Promise<void> | void;
   onMove: (path: string, targetDir: string) => Promise<void> | void;
   onAttachFiles: (directory: string, files: File[]) => Promise<void> | void;
@@ -259,7 +257,6 @@ function Sidebar({
   onTogglePin,
   recentPaths = NO_PATHS,
   showTitles = false,
-  onOpenInTerminal,
   searchShortcut,
   onDelete,
   onMove,
@@ -848,9 +845,6 @@ function Sidebar({
       return [
         { label: "New File", onClick: () => beginCreate("file") },
         { label: "New Folder", onClick: () => beginCreate("folder") },
-        ...(onOpenInTerminal && rootPath
-          ? [{ label: "Open in Terminal", onClick: () => onOpenInTerminal(rootPath), divided: true }]
-          : []),
         ...paste,
       ];
     }
@@ -879,8 +873,6 @@ function Sidebar({
         { label: "New File", onClick: () => beginCreate("file", entry.path) },
         { label: "New Folder", onClick: () => beginCreate("folder", entry.path) }
       );
-      if (onOpenInTerminal)
-        items.push({ label: "Open in Terminal", onClick: () => onOpenInTerminal(entry.path) });
     }
     // The note in front cannot also be beside itself.
     if (onOpenToSide && !entry.isDirectory && entry.path !== currentFile) {

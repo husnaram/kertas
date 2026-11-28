@@ -28,8 +28,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 window-vibrancy = "0.8.0"
 tauri-plugin-dialog = "2"
-tauri-plugin-updater = "2.12.0"
-tauri-plugin-process = "2"
 fontdb = "0.24.0"
 ttf-parser = "0.25"
 # Notes are written to a temporary file and renamed over the target, so a
@@ -52,13 +50,7 @@ http-range = "0.1"
 tauri-utils = "2"
 # `oneshot`, so a command waiting on a file dialog yields its thread rather
 # than parking it for as long as the dialog is open - see `wait_for_picker`.
-# The rest is the AI agent: a child process spoken to over its stdin and
-# stdout (agent/rpc.rs). All of it was already compiled in under tauri.
-tokio = { version = "1", features = ["sync", "process", "io-util", "time", "macros", "rt", "net"] }
-# The vault server's tokens: 256 random bits each. Already compiled in.
-getrandom = "0.3"
-# What the agent prints on stderr, and why it was given up on - for
-# diagnosis, written to the OS's log folder and kept on this machine.
+tokio = { version = "1", features = ["sync"] }
 log = "0.4"
 tauri-plugin-log = "2"
 

@@ -10,11 +10,6 @@ export const MIN_SIDEBAR_WIDTH = 224;
 export const MAX_SIDEBAR_WIDTH = 480;
 const DEFAULT_SIDEBAR_WIDTH = 240;
 
-/** The AI panel: wide enough for a proposal card, never wider than the note deserves. */
-export const MIN_AI_PANEL_WIDTH = 300;
-export const MAX_AI_PANEL_WIDTH = 560;
-const DEFAULT_AI_PANEL_WIDTH = 360;
-
 /** How long a width has to hold still before it is written to storage. */
 const PERSIST_DELAY_MS = 250;
 
@@ -29,11 +24,6 @@ const SIDEBAR: PanelLimits = {
   max: MAX_SIDEBAR_WIDTH,
   initial: DEFAULT_SIDEBAR_WIDTH,
 };
-const AI_PANEL: PanelLimits = {
-  min: MIN_AI_PANEL_WIDTH,
-  max: MAX_AI_PANEL_WIDTH,
-  initial: DEFAULT_AI_PANEL_WIDTH,
-};
 
 function clampTo(limits: PanelLimits, width: number) {
   if (!Number.isFinite(width)) return limits.initial;
@@ -42,10 +32,6 @@ function clampTo(limits: PanelLimits, width: number) {
 
 export function clampWidth(width: number) {
   return clampTo(SIDEBAR, width);
-}
-
-export function clampAiPanelWidth(width: number) {
-  return clampTo(AI_PANEL, width);
 }
 
 /** Which edge of the window a panel is docked against. */
@@ -140,9 +126,4 @@ function useResizablePanel(side: PanelSide, storageKey: string, limits: PanelLim
 /** The file sidebar, docked on `side` - the right unless Settings says otherwise. */
 export function useResizableSidebar(side: PanelSide) {
   return useResizablePanel(side, "sidebarWidth", SIDEBAR);
-}
-
-/** The AI panel, docked on `side`: opposite the sidebar. */
-export function useResizableAiPanel(side: PanelSide) {
-  return useResizablePanel(side, "aiPanelWidth", AI_PANEL);
 }
