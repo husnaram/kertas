@@ -16,7 +16,7 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 
 /// Set on the second start, so that it is not followed by a third.
-const RESTARTED: &str = "NUZA_APPIMAGE_RESTARTED";
+const RESTARTED: &str = "KERTAS_APPIMAGE_RESTARTED";
 
 const LIBRARY: &str = "libwayland-client.so.0";
 
@@ -60,7 +60,7 @@ pub(crate) fn prefer_system_wayland() {
         .env("LD_PRELOAD", preload)
         .env(RESTARTED, "1")
         .exec();
-    eprintln!("nuza: could not restart with the system's {LIBRARY}: {error}");
+    eprintln!("kertas: could not restart with the system's {LIBRARY}: {error}");
 }
 
 /// `LD_PRELOAD` with `library` put first, or `None` if the person has already

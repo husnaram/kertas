@@ -103,7 +103,7 @@ export function matchCase(suggestion: string, original: string) {
  * specialised is for the writer's own dictionary.
  */
 const EVERYDAY_TECH = [
-  "nuza",
+  "kertas",
   "ok",
   "todo",
   "todos",
@@ -208,7 +208,7 @@ export function createSpeller(aff: string, dic: string, own: Iterable<string> = 
     let result = memo.get(key);
     if (result === undefined) {
       result = dictionary.correct(key);
-      // `Nuza's` is as right as `Nuza` is: the dictionary only knows to allow
+      // `Kertas's` is as right as `Kertas` is: the dictionary only knows to allow
       // a possessive on the words it holds.
       if (!result && /'s$/i.test(key)) result = accepted.has(key.slice(0, -2).toLowerCase());
       memo.set(key, result);

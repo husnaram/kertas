@@ -24,7 +24,7 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, Er
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error("nuza stopped drawing:", error, info.componentStack);
+    console.error("Kertas stopped drawing:", error, info.componentStack);
   }
 
   render() {
@@ -41,7 +41,7 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, Er
           Something went wrong
         </h1>
         <p className="max-w-md text-sm" style={{ color: "var(--nuza-muted)" }}>
-          nuza ran into a problem it could not carry on from. Your notes are saved as you type, so reloading
+          Kertas ran into a problem it could not carry on from. Your notes are saved as you type, so reloading
           should bring everything back as it was.
         </p>
         <pre

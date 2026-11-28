@@ -2070,6 +2070,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "kertas"
+version = "2.2.0"
+dependencies = [
+ "fontdb",
+ "http-range",
+ "ignore",
+ "libc",
+ "log",
+ "notify",
+ "objc2",
+ "objc2-foundation",
+ "objc2-web-kit",
+ "percent-encoding",
+ "regex",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-log",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tauri-utils",
+ "tempfile",
+ "tokio",
+ "trash",
+ "ttf-parser",
+ "window-vibrancy 0.8.0",
+ "windows-sys 0.61.2",
+ "windows-version",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2380,39 +2413,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5c7398b9c8b70908f6371f47ed36737907c87c52af34c268fed0bf0ceb92ead9"
 dependencies = [
  "libc",
-]
-
-[[package]]
-name = "nuza"
-version = "2.2.0"
-dependencies = [
- "fontdb",
- "http-range",
- "ignore",
- "libc",
- "log",
- "notify",
- "objc2",
- "objc2-foundation",
- "objc2-web-kit",
- "percent-encoding",
- "regex",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-log",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tauri-utils",
- "tempfile",
- "tokio",
- "trash",
- "ttf-parser",
- "window-vibrancy 0.8.0",
- "windows-sys 0.61.2",
- "windows-version",
 ]
 
 [[package]]

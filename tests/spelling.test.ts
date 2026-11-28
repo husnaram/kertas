@@ -102,7 +102,7 @@ describe("the dictionary", () => {
   });
 
   test("accepts everyday computing words the dictionary lacks", () => {
-    expect(wrong("Ok, nuza reads the json from the repo's readme on github")).toEqual([]);
+    expect(wrong("Ok, kertas reads the json from the repo's readme on github")).toEqual([]);
   });
 
   test("follows the chosen spelling", () => {

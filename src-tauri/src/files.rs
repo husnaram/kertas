@@ -303,7 +303,7 @@ pub(crate) fn exact_file_name(name: &str) -> Result<String, String> {
     // down with "is not a name a file can have", which is not true of it.
     if trimmed.starts_with('.') && !trimmed.trim_matches('.').is_empty() {
         return Err(format!(
-            "\"{}\" would be hidden, and nuza does not show hidden files",
+            "\"{}\" would be hidden, and Kertas does not show hidden files",
             trimmed
         ));
     }
@@ -715,7 +715,7 @@ pub(crate) async fn open_with_system(
         // Checked on what the path resolves to, not on what it was called: a
         // link named `notes.pdf` that points at a script is a script.
         if !path.is_file() || !opened_by_the_system(&path) {
-            return Err("That is not a kind of file nuza opens".to_string());
+            return Err("That is not a kind of file Kertas opens".to_string());
         }
         tauri_plugin_opener::open_path(&path, None::<&str>).map_err(|e| e.to_string())
     })

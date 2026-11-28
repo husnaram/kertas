@@ -63,18 +63,18 @@ pub fn target_from_args(args: &[String], cwd: &Path) -> Option<OpenTarget> {
 }
 
 /// The line the shim carries, which is how it is told apart from some other
-/// `nuza` that happens to be in the same place.
+/// `kertas` that happens to be in the same place.
 #[cfg(unix)]
-const MARKER: &str = "# nuza command-line shim";
+const MARKER: &str = "# kertas command-line shim";
 #[cfg(windows)]
-const MARKER: &str = "rem nuza command-line shim";
+const MARKER: &str = "rem kertas command-line shim";
 
 #[derive(serde::Serialize, Debug, PartialEq)]
 pub struct CliStatus {
     /// Whether this platform can install the command from here.
     pub supported: bool,
     /// "none", "installed", "outdated" (ours, but for an app that has moved)
-    /// or "foreign" (something else called `nuza`, which is left alone).
+    /// or "foreign" (something else called `kertas`, which is left alone).
     pub state: &'static str,
     /// Where the shim goes, or is.
     pub path: String,
@@ -89,19 +89,19 @@ mod shim {
     /// somewhere that needs no administrator to write to.
     #[cfg(unix)]
     fn shim_path(home: &Path) -> PathBuf {
-        home.join(".local").join("bin").join("nuza")
+        home.join(".local").join("bin").join("kertas")
     }
 
     /// The folder Windows keeps on every account's PATH for commands like
     /// this one, which needs no administrator to write to either. A `.cmd`
-    /// there answers to `nuza` in cmd, in PowerShell and in the Run box.
+    /// there answers to `kertas` in cmd, in PowerShell and in the Run box.
     #[cfg(windows)]
     fn shim_path(home: &Path) -> PathBuf {
         home.join("AppData")
             .join("Local")
             .join("Microsoft")
             .join("WindowsApps")
-            .join("nuza.cmd")
+            .join("kertas.cmd")
     }
 
     /// `text` safe inside single quotes.
@@ -116,7 +116,7 @@ mod shim {
     #[cfg(unix)]
     fn contents(_home: &Path, exe: &Path) -> String {
         format!(
-            "#!/bin/sh\n{MARKER}. Installed by nuza; remove it from Settings.\nnohup {} \"$@\" >/dev/null 2>&1 &\n",
+            "#!/bin/sh\n{MARKER}. Installed by Kertas; remove it from Settings.\nnohup {} \"$@\" >/dev/null 2>&1 &\n",
             quoted(&exe.to_string_lossy())
         )
     }
@@ -140,7 +140,7 @@ mod shim {
             Err(_) => escaped(exe),
         };
         format!(
-            "@echo off\r\n{MARKER}. Installed by nuza; remove it from Settings.\r\nstart \"\" \"{program}\" %*\r\n"
+            "@echo off\r\n{MARKER}. Installed by Kertas; remove it from Settings.\r\nstart \"\" \"{program}\" %*\r\n"
         )
     }
 
@@ -177,7 +177,7 @@ mod shim {
         let path = shim_path(home);
         if status(home, exe).state == "foreign" {
             return Err(format!(
-                "There is already a different \"nuza\" at {}",
+                "There is already a different \"kertas\" at {}",
                 path.display()
             ));
         }
@@ -195,7 +195,7 @@ mod shim {
             "none" => {}
             "foreign" => {
                 return Err(format!(
-                    "The \"nuza\" at {} was not put there by nuza, so it is left alone",
+                    "The \"kertas\" at {} was not put there by Kertas, so it is left alone",
                     path.display()
                 ))
             }
@@ -243,11 +243,11 @@ mod tests {
         fs::create_dir(dir.path().join("notes")).unwrap();
         let root = dir.path().canonicalize().unwrap();
 
-        let folder = target_from_args(&args(&["nuza", "notes"]), &root).unwrap();
+        let folder = target_from_args(&args(&["kertas", "notes"]), &root).unwrap();
         assert_eq!(folder.kind, "folder");
         assert!(folder.path.ends_with("notes"));
 
-        let file = target_from_args(&args(&["nuza", "a.md"]), &root).unwrap();
+        let file = target_from_args(&args(&["kertas", "a.md"]), &root).unwrap();
         assert_eq!(file.kind, "file");
         assert!(file.path.ends_with("a.md"));
     }
@@ -259,7 +259,7 @@ mod tests {
         fs::write(dir.path().join("notes").join("a.md"), "").unwrap();
         let root = dir.path().canonicalize().unwrap();
 
-        let target = target_from_args(&args(&["nuza", "./notes/../notes/a.md"]), &root).unwrap();
+        let target = target_from_args(&args(&["kertas", "./notes/../notes/a.md"]), &root).unwrap();
         // The same path the app writes everywhere else: on Windows that is
         // without the `\\?\` canonicalising puts on the front.
         assert_eq!(target.path, plain(root.join("notes").join("a.md")));
@@ -270,7 +270,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let elsewhere = tempfile::tempdir().unwrap();
         let target = target_from_args(
-            &args(&["nuza", &elsewhere.path().to_string_lossy()]),
+            &args(&["kertas", &elsewhere.path().to_string_lossy()]),
             dir.path(),
         )
         .unwrap();
@@ -296,18 +296,19 @@ mod tests {
     fn opens_nothing_for_a_path_that_is_not_there() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
-            target_from_args(&args(&["nuza", "missing.md"]), dir.path()),
+            target_from_args(&args(&["kertas", "missing.md"]), dir.path()),
             None
         );
-        assert_eq!(target_from_args(&args(&["nuza"]), dir.path()), None);
-        assert_eq!(target_from_args(&args(&["nuza", ""]), dir.path()), None);
+        assert_eq!(target_from_args(&args(&["kertas"]), dir.path()), None);
+        assert_eq!(target_from_args(&args(&["kertas", ""]), dir.path()), None);
     }
 
     #[test]
     fn passes_over_a_path_that_is_not_there_for_one_that_is() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("b.md"), "").unwrap();
-        let target = target_from_args(&args(&["nuza", "missing.md", "b.md"]), dir.path()).unwrap();
+        let target =
+            target_from_args(&args(&["kertas", "missing.md", "b.md"]), dir.path()).unwrap();
         assert!(target.path.ends_with("b.md"));
     }
 
@@ -317,7 +318,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
 
         fn exe() -> PathBuf {
-            PathBuf::from("/Applications/nuza.app/Contents/MacOS/nuza")
+            PathBuf::from("/Applications/Kertas.app/Contents/MacOS/kertas")
         }
 
         #[test]
@@ -330,7 +331,7 @@ mod tests {
             assert!(installed.supported);
 
             let path = PathBuf::from(&installed.path);
-            assert!(path.ends_with(".local/bin/nuza"));
+            assert!(path.ends_with(".local/bin/kertas"));
             assert_eq!(
                 fs::metadata(&path).unwrap().permissions().mode() & 0o111,
                 0o111
@@ -338,7 +339,7 @@ mod tests {
             let text = fs::read_to_string(&path).unwrap();
             assert!(text.starts_with("#!/bin/sh\n"));
             assert!(text.contains(MARKER));
-            assert!(text.contains("nohup '/Applications/nuza.app/Contents/MacOS/nuza' \"$@\""));
+            assert!(text.contains("nohup '/Applications/Kertas.app/Contents/MacOS/kertas' \"$@\""));
         }
 
         #[test]
@@ -353,7 +354,7 @@ mod tests {
             let home = tempfile::tempdir().unwrap();
             install(home.path(), &exe()).unwrap();
 
-            let moved = PathBuf::from("/Users/me/Apps/nuza.app/Contents/MacOS/nuza");
+            let moved = PathBuf::from("/Users/me/Apps/Kertas.app/Contents/MacOS/kertas");
             assert_eq!(status(home.path(), &moved).state, "outdated");
             assert_eq!(install(home.path(), &moved).unwrap().state, "installed");
         }
@@ -361,10 +362,10 @@ mod tests {
         #[test]
         fn quotes_a_path_with_a_quote_in_it() {
             let home = tempfile::tempdir().unwrap();
-            let odd = PathBuf::from("/tmp/it's here/nuza");
+            let odd = PathBuf::from("/tmp/it's here/kertas");
             let installed = install(home.path(), &odd).unwrap();
             let text = fs::read_to_string(&installed.path).unwrap();
-            assert!(text.contains(r"nohup '/tmp/it'\''s here/nuza' "));
+            assert!(text.contains(r"nohup '/tmp/it'\''s here/kertas' "));
         }
 
         #[test]
@@ -378,17 +379,17 @@ mod tests {
         }
 
         #[test]
-        fn leaves_a_different_nuza_alone() {
+        fn leaves_a_different_kertas_alone() {
             let home = tempfile::tempdir().unwrap();
             let bin = home.path().join(".local").join("bin");
             fs::create_dir_all(&bin).unwrap();
-            fs::write(bin.join("nuza"), "#!/bin/sh\necho mine\n").unwrap();
+            fs::write(bin.join("kertas"), "#!/bin/sh\necho mine\n").unwrap();
 
             assert_eq!(status(home.path(), &exe()).state, "foreign");
             assert!(install(home.path(), &exe()).is_err());
             assert!(uninstall(home.path(), &exe()).is_err());
             assert_eq!(
-                fs::read_to_string(bin.join("nuza")).unwrap(),
+                fs::read_to_string(bin.join("kertas")).unwrap(),
                 "#!/bin/sh\necho mine\n"
             );
         }
@@ -401,7 +402,7 @@ mod tests {
         #[test]
         fn installs_a_cmd_where_windows_looks_for_commands() {
             let home = tempfile::tempdir().unwrap();
-            let exe = PathBuf::from(r"C:\Program Files\nuza\nuza.exe");
+            let exe = PathBuf::from(r"C:\Program Files\Kertas\kertas.exe");
             assert_eq!(status(home.path(), &exe).state, "none");
 
             let installed = install(home.path(), &exe).unwrap();
@@ -409,11 +410,11 @@ mod tests {
             assert!(installed.supported);
 
             let path = PathBuf::from(&installed.path);
-            assert!(path.ends_with(r"AppData\Local\Microsoft\WindowsApps\nuza.cmd"));
+            assert!(path.ends_with(r"AppData\Local\Microsoft\WindowsApps\kertas.cmd"));
             let text = fs::read_to_string(&path).unwrap();
             assert!(text.starts_with("@echo off\r\n"));
             assert!(text.contains(MARKER));
-            assert!(text.contains("start \"\" \"C:\\Program Files\\nuza\\nuza.exe\" %*"));
+            assert!(text.contains("start \"\" \"C:\\Program Files\\Kertas\\kertas.exe\" %*"));
         }
 
         #[test]
@@ -423,36 +424,36 @@ mod tests {
                 .path()
                 .join("AppData")
                 .join("Local")
-                .join("nuza")
-                .join("nuza.exe");
+                .join("Kertas")
+                .join("kertas.exe");
             let installed = install(home.path(), &exe).unwrap();
             let text = fs::read_to_string(&installed.path).unwrap();
-            assert!(text.contains(r#"start "" "%USERPROFILE%\AppData\Local\nuza\nuza.exe" %*"#));
+            assert!(text.contains(r#"start "" "%USERPROFILE%\AppData\Local\Kertas\kertas.exe" %*"#));
         }
 
         #[test]
         fn doubles_a_percent_sign_in_the_path() {
             let home = tempfile::tempdir().unwrap();
-            let odd = PathBuf::from(r"D:\100% mine\nuza.exe");
+            let odd = PathBuf::from(r"D:\100% mine\kertas.exe");
             let installed = install(home.path(), &odd).unwrap();
             let text = fs::read_to_string(&installed.path).unwrap();
-            assert!(text.contains(r#""D:\100%% mine\nuza.exe""#));
+            assert!(text.contains(r#""D:\100%% mine\kertas.exe""#));
         }
 
         #[test]
         fn notices_an_app_that_has_moved_and_updates_the_shim() {
             let home = tempfile::tempdir().unwrap();
-            install(home.path(), Path::new(r"C:\Program Files\nuza\nuza.exe")).unwrap();
+            install(home.path(), Path::new(r"C:\Program Files\Kertas\kertas.exe")).unwrap();
 
-            let moved = PathBuf::from(r"D:\Apps\nuza\nuza.exe");
+            let moved = PathBuf::from(r"D:\Apps\Kertas\kertas.exe");
             assert_eq!(status(home.path(), &moved).state, "outdated");
             assert_eq!(install(home.path(), &moved).unwrap().state, "installed");
         }
 
         #[test]
-        fn removes_its_own_shim_and_leaves_a_different_nuza_alone() {
+        fn removes_its_own_shim_and_leaves_a_different_kertas_alone() {
             let home = tempfile::tempdir().unwrap();
-            let exe = PathBuf::from(r"C:\Program Files\nuza\nuza.exe");
+            let exe = PathBuf::from(r"C:\Program Files\Kertas\kertas.exe");
             let path = PathBuf::from(install(home.path(), &exe).unwrap().path);
             assert_eq!(uninstall(home.path(), &exe).unwrap().state, "none");
             assert!(!path.exists());

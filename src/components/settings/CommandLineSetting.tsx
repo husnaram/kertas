@@ -51,10 +51,10 @@ export default function CommandLineSetting() {
 
   const installed = status.state === "installed" || status.state === "outdated";
   const description = {
-    none: "Open notes and folders from a terminal with nuza <path>",
+    none: "Open notes and folders from a terminal with kertas <path>",
     installed: `Installed at ${tidy(status.path)}. If the command isn't found, add that folder to your PATH`,
-    outdated: `Installed at ${tidy(status.path)}, but for a copy of nuza that has since moved. Update it`,
-    foreign: `${tidy(status.path)} is something else, so nuza has left it alone`,
+    outdated: `Installed at ${tidy(status.path)}, but for a copy of Kertas that has since moved. Update it`,
+    foreign: `${tidy(status.path)} is something else, so Kertas has left it alone`,
   }[status.state];
 
   return (
