@@ -37,6 +37,8 @@ pub(crate) struct Vault {
     /// Per-path write locks so overlapping saves for the same note serialize
     /// instead of racing `changed_since_read` or temporary-file replacement.
     pub(crate) write_locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
+    /// Coordinates reads and writes to the vault's `.kertas/tags.json` store.
+    pub(crate) tags_lock: Mutex<()>,
 }
 
 /// Every window's vault, by the window's label.

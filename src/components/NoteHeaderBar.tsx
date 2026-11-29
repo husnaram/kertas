@@ -174,7 +174,7 @@ export default function NoteHeaderBar({
   const showDropdown = focused && suggestions.length > 0 && (query.trim().length > 0 || allTags.length > 0);
 
   return (
-    <div className="shrink-0 border-b border-[var(--sn-border)] px-[clamp(1rem,2.5vw,2rem)] pt-3.5 pb-2.5 print:hidden">
+    <div className="shrink-0 select-none border-b border-[var(--sn-border)] px-[clamp(1rem,2.5vw,2rem)] pt-3.5 pb-2.5 print:hidden">
       <div
         className="mx-auto w-full"
         style={{
@@ -201,7 +201,7 @@ export default function NoteHeaderBar({
                 }
               }}
               onBlur={() => void commitTitle()}
-              className="sn-input w-full max-w-md px-2 py-0.5 text-[18px] font-bold tracking-tight"
+              className="sn-input select-text w-full max-w-md px-2 py-0.5 text-[18px] font-bold tracking-tight"
             />
           ) : (
             <h1
@@ -288,7 +288,7 @@ export default function NoteHeaderBar({
                   onRemoveTag(tags[tags.length - 1]);
                 }
               }}
-              className="w-full border-b border-transparent bg-transparent py-0.5 text-[12px] text-[var(--nuza-fg)] placeholder:text-zinc-500 transition-colors focus:border-[var(--nuza-accent)] focus:outline-none"
+              className="select-text w-full border-b border-transparent bg-transparent py-0.5 text-[12px] text-[var(--nuza-fg)] placeholder:text-zinc-500 transition-colors focus:border-[var(--nuza-accent)] focus:outline-none"
             />
 
             {showDropdown && (

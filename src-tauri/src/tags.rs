@@ -18,6 +18,230 @@
 //! list the editor knows better and this does not.
 
 use crate::search::PREVIEW_LENGTH;
+use crate::state::{locked, vault_of, within_vault, Vault};
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const TAG_STORE_DIR: &str = ".kertas";
+const TAG_STORE_FILE: &str = "tags.json";
+
+fn store_path(root: &Path) -> PathBuf {
+    root.join(TAG_STORE_DIR).join(TAG_STORE_FILE)
+}
+
+fn rel_key(root: &Path, path: &Path) -> Option<String> {
+    let rel = path.strip_prefix(root).ok()?;
+    let parts: Vec<String> = rel
+        .components()
+        .filter_map(|c| match c {
+            std::path::Component::Normal(s) => Some(s.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect();
+    if parts.is_empty() {
+        return None;
+    }
+    Some(parts.join("/"))
+}
+
+fn find_key(map: &BTreeMap<String, Vec<String>>, target: &str) -> Option<String> {
+    if map.contains_key(target) {
+        return Some(target.to_string());
+    }
+    #[cfg(windows)]
+    {
+        let lower = target.to_lowercase();
+        for key in map.keys() {
+            if key.to_lowercase() == lower {
+                return Some(key.clone());
+            }
+        }
+    }
+    None
+}
+
+fn key_matches_or_under(key: &str, prefix: &str) -> bool {
+    if cfg!(windows) {
+        let k = key.to_lowercase();
+        let p = prefix.to_lowercase();
+        k == p || k.starts_with(&format!("{}/", p))
+    } else {
+        key == prefix || key.starts_with(&format!("{}/", prefix))
+    }
+}
+
+fn normalize_tags(tags: Vec<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for raw in tags {
+        let trimmed = raw.trim().trim_start_matches('#').trim();
+        if trimmed.is_empty() || trimmed.chars().all(|c| c.is_numeric()) {
+            continue;
+        }
+        if !trimmed.chars().all(is_tag_char) {
+            continue;
+        }
+        let lower = trimmed.to_lowercase();
+        if seen.insert(lower) {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
+fn load_map_unlocked(root: &Path) -> BTreeMap<String, Vec<String>> {
+    let path = store_path(root);
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return BTreeMap::new();
+    };
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+fn save_map_unlocked(root: &Path, map: &BTreeMap<String, Vec<String>>) -> Result<(), String> {
+    let path = store_path(root);
+    if map.is_empty() {
+        let _ = fs::remove_file(&path);
+        return Ok(());
+    }
+    let dir = root.join(TAG_STORE_DIR);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string_pretty(map).map_err(|e| e.to_string())?;
+    let mut temp = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
+    std::io::Write::write_all(&mut temp, json.as_bytes()).map_err(|e| e.to_string())?;
+    temp.persist(&path).map_err(|e| e.error.to_string())?;
+    Ok(())
+}
+
+/// Persists independent metadata tags for a single file inside `<vault>/.kertas/tags.json`,
+/// completely separate from the Markdown editor buffer.
+#[tauri::command]
+pub(crate) async fn set_note_tags(
+    window: tauri::WebviewWindow,
+    path: String,
+    tags: Vec<String>,
+) -> Result<Vec<String>, String> {
+    crate::tasks::off_thread(move || {
+        let vault = vault_of(&window);
+        let resolved = within_vault(&vault, Path::new(&path))?;
+        let root = locked(&vault.root)
+            .clone()
+            .ok_or_else(|| "No folder is open".to_string())?;
+        let key = rel_key(&root, &resolved)
+            .ok_or_else(|| "Cannot tag this item outside the vault".to_string())?;
+
+        let clean = normalize_tags(tags);
+        let _guard = locked(&vault.tags_lock);
+        let mut map = load_map_unlocked(&root);
+        if let Some(existing) = find_key(&map, &key) {
+            if existing != key {
+                map.remove(&existing);
+            }
+        }
+        if clean.is_empty() {
+            map.remove(&key);
+        } else {
+            map.insert(key, clean.clone());
+        }
+        save_map_unlocked(&root, &map)?;
+        Ok(clean)
+    })
+    .await
+}
+
+/// Reads stored tags for all active (non-trashed) vault items as `TagRef` entries.
+pub(crate) fn stored_tag_refs(vault: &Vault, root: &Path, display_root: &Path) -> Vec<TagRef> {
+    let _guard = locked(&vault.tags_lock);
+    let map = load_map_unlocked(root);
+    let mut refs = Vec::new();
+    for (rel, tags) in map {
+        if rel == ".trash" || rel.starts_with(".trash/") {
+            continue;
+        }
+        let mut full = display_root.to_path_buf();
+        for part in rel.split('/') {
+            full.push(part);
+        }
+        let from = full.to_string_lossy().into_owned();
+        for tag in tags {
+            refs.push(TagRef {
+                from: from.clone(),
+                tag,
+                line: 0,
+                preview: String::new(),
+            });
+        }
+    }
+    refs
+}
+
+/// Moves stored tag keys when a file or folder is renamed, moved, trashed, or restored.
+pub(crate) fn follow_tag_move(vault: &Vault, from: &Path, to: &Path) {
+    let Some(root) = locked(&vault.root).clone() else {
+        return;
+    };
+    let (Some(from_key), Some(to_key)) = (rel_key(&root, from), rel_key(&root, to)) else {
+        return;
+    };
+    let _guard = locked(&vault.tags_lock);
+    let mut map = load_map_unlocked(&root);
+    if map.is_empty() {
+        return;
+    }
+
+    let moved_keys: Vec<String> = map
+        .keys()
+        .filter(|k| key_matches_or_under(k, &from_key))
+        .cloned()
+        .collect();
+    if moved_keys.is_empty() {
+        return;
+    }
+
+    for old_key in moved_keys {
+        if let Some(tags) = map.remove(&old_key) {
+            let suffix = &old_key[from_key.len()..];
+            map.insert(format!("{}{}", to_key, suffix), tags);
+        }
+    }
+    let _ = save_map_unlocked(&root, &map);
+}
+
+/// Removes stored tags for `path` and any descendants when permanently deleted.
+pub(crate) fn remove_tags_under(vault: &Vault, path: &Path) {
+    let Some(root) = locked(&vault.root).clone() else {
+        return;
+    };
+    let Some(prefix) = rel_key(&root, path) else {
+        return;
+    };
+    let _guard = locked(&vault.tags_lock);
+    let mut map = load_map_unlocked(&root);
+    let before = map.len();
+    map.retain(|k, _| !key_matches_or_under(k, &prefix));
+    if map.len() != before {
+        let _ = save_map_unlocked(&root, &map);
+    }
+}
+
+/// Copies stored tags when a note is duplicated or copied inside the vault.
+pub(crate) fn copy_note_tags(vault: &Vault, from: &Path, to: &Path) {
+    let Some(root) = locked(&vault.root).clone() else {
+        return;
+    };
+    let (Some(from_key), Some(to_key)) = (rel_key(&root, from), rel_key(&root, to)) else {
+        return;
+    };
+    let _guard = locked(&vault.tags_lock);
+    let mut map = load_map_unlocked(&root);
+    let Some(existing_key) = find_key(&map, &from_key) else {
+        return;
+    };
+    if let Some(tags) = map.get(&existing_key).cloned() {
+        map.insert(to_key, tags);
+        let _ = save_map_unlocked(&root, &map);
+    }
+}
 
 /// How far down a note its frontmatter's closing fence is looked for, the
 /// same limit the editor uses.
@@ -383,5 +607,43 @@ mod tests {
                 preview: "two #tag here".to_string(),
             }]
         );
+    }
+
+    #[test]
+    fn stores_moves_trashes_and_restores_tags_separately_from_markdown() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let vault = Vault::default();
+        *locked(&vault.root) = Some(root.clone());
+
+        let note = root.join("Accounts.md");
+        let trashed = root.join(".trash").join("Accounts.md");
+        fs::write(&note, "hello").unwrap();
+
+        let mut map = BTreeMap::new();
+        map.insert(
+            "Accounts.md".to_string(),
+            normalize_tags(vec![
+                "#darling".to_string(),
+                "gatot".to_string(),
+                "Darling".to_string(),
+            ]),
+        );
+        save_map_unlocked(&root, &map).unwrap();
+
+        let active = stored_tag_refs(&vault, &root, &root);
+        assert_eq!(
+            active.iter().map(|t| t.tag.as_str()).collect::<Vec<_>>(),
+            ["darling", "gatot"]
+        );
+
+        follow_tag_move(&vault, &note, &trashed);
+        assert!(stored_tag_refs(&vault, &root, &root).is_empty());
+
+        follow_tag_move(&vault, &trashed, &note);
+        assert_eq!(stored_tag_refs(&vault, &root, &root).len(), 2);
+
+        remove_tags_under(&vault, &note);
+        assert!(load_map_unlocked(&root).is_empty());
     }
 }

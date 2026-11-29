@@ -167,6 +167,7 @@ pub fn run() {
             search::list_files,
             wiki::list_wiki_links,
             search::list_tags,
+            tags::set_note_tags,
             search::list_titles,
             search::list_note_previews,
             launch::take_launch_target,

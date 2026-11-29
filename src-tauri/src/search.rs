@@ -356,14 +356,39 @@ pub(crate) fn search_vault(root: &Path, query: &str) -> Result<Vec<ContentHit>, 
     search_index(&*VaultIndex::for_folder(root)?, query, false)
 }
 
-/// Every `#tag` written in the open vault, for the sidebar's list of them.
+/// Every `#tag` written in the open vault and every tag stored in `.kertas/tags.json`,
+/// for Column 1 and tag autocomplete.
 #[tauri::command]
 pub(crate) async fn list_tags(
     window: tauri::WebviewWindow,
 ) -> Result<Vec<crate::tags::TagRef>, String> {
     off_thread(move || {
-        let index = vault_of(&window).index.clone();
-        Ok(scan_index(&index, crate::tags::tags_in))
+        let vault = vault_of(&window);
+        let root = locked(&vault.root).clone();
+        let mut all = match root {
+            Some(ref r) => {
+                let shown = vault.index.display_root();
+                let display = if shown.as_os_str().is_empty() {
+                    r.clone()
+                } else {
+                    shown
+                };
+                crate::tags::stored_tag_refs(&vault, r, &display)
+            }
+            None => Vec::new(),
+        };
+
+        let mut seen: std::collections::HashSet<(String, String)> = all
+            .iter()
+            .map(|item| (item.from.clone(), item.tag.to_lowercase()))
+            .collect();
+
+        for found in scan_index(&vault.index, crate::tags::tags_in) {
+            if seen.insert((found.from.clone(), found.tag.to_lowercase())) {
+                all.push(found);
+            }
+        }
+        Ok(all)
     })
     .await
 }

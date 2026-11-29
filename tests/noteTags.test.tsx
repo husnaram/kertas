@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import NoteHeaderBar from "../src/components/NoteHeaderBar";
 import {
   addTagToMarkdown,
+  extractLegacyFrontmatterTags,
   mergeActiveNoteTags,
   mergeNoteTagsMap,
   normalizeTagName,
@@ -64,6 +65,22 @@ describe("noteTags markdown helpers", () => {
 
     const whenSwitchingToUntagged = mergeNoteTagsMap(merged, new Map([["/vault/d.md", []]]));
     expect(whenSwitchingToUntagged.tags.map((t) => t.name)).toEqual(["darling", "finance", "gatot", "work"]);
+  });
+
+  test("extracts legacy YAML tags and leaves pure markdown body for the editor", () => {
+    const legacy = extractLegacyFrontmatterTags("---\ntags: darling, gatot\n---\n\nroot - sas9090");
+    expect(legacy).toEqual({
+      tags: ["darling", "gatot"],
+      stripped: "root - sas9090",
+    });
+
+    const withOtherProp = extractLegacyFrontmatterTags("---\nauthor: Alba\ntags: darling\n---\n\nbody");
+    expect(withOtherProp).toEqual({
+      tags: ["darling"],
+      stripped: "---\nauthor: Alba\n---\n\nbody",
+    });
+
+    expect(extractLegacyFrontmatterTags("pure body text")).toBeNull();
   });
 
   test("resolves local image paths and includes Bahasa Indonesia spell language", () => {

@@ -308,6 +308,65 @@ export function removeTagFromMarkdown(text: string, targetTag: string): string {
 }
 
 /**
+ * Extracts and strips a YAML `tags:` property from markdown frontmatter (if any)
+ * so legacy frontmatter tags migrate cleanly into `.kertas/tags.json` and
+ * leave pure note text inside CodeMirror.
+ */
+export function extractLegacyFrontmatterTags(text: string): { tags: string[]; stripped: string } | null {
+  const eol = detectEol(text);
+  const lines = text.split(/\r?\n/);
+  let closing = frontmatterBounds(lines);
+  if (closing === null) return null;
+
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const push = (tag: string) => {
+    const key = tag.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      found.push(tag);
+    }
+  };
+
+  let i = 1;
+  let removedTagsKey = false;
+  while (i < closing) {
+    const line = lines[i];
+    const colon = line.indexOf(":");
+    if (colon >= 0 && line.slice(0, colon).trim().toLowerCase() === "tags") {
+      removedTagsKey = true;
+      const value = line.slice(colon + 1).trim();
+      lines.splice(i, 1);
+      closing--;
+      if (!value) {
+        while (i < closing && /^\s+-\s*/.test(lines[i])) {
+          for (const t of parseYamlTagValue(lines[i].trim().slice(1))) push(t);
+          lines.splice(i, 1);
+          closing--;
+        }
+      } else {
+        for (const t of parseYamlTagValue(value)) push(t);
+      }
+      continue;
+    }
+    i++;
+  }
+
+  if (!removedTagsKey || found.length === 0) return null;
+
+  const hasRemainingProps = lines.slice(1, closing).some((line) => line.trim().length > 0);
+  if (!hasRemainingProps) {
+    let removeCount = closing + 1;
+    if (removeCount < lines.length && lines[removeCount].trim() === "") {
+      removeCount++;
+    }
+    lines.splice(0, removeCount);
+  }
+
+  return { tags: found, stripped: lines.join(eol) };
+}
+
+/**
  * Merges live in-memory tags for one or more open/dirty notes into the scanned
  * `TagIndex`, keeping all other vault notes' tags intact.
  */

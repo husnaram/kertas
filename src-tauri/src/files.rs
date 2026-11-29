@@ -83,6 +83,7 @@ pub(crate) async fn rename_entry(
             false => error.to_string(),
         })?;
         follow_move(&vault, &old, &new_path);
+        crate::tags::follow_tag_move(&vault, &old, &new_path);
         note_changes(&window, &[&old, &new_path]);
         let moved_to = new_path.to_string_lossy().into_owned();
         // Edits kept for it, or for anything inside it, go where it went.
@@ -110,6 +111,7 @@ pub(crate) async fn move_entry(
             false => error.to_string(),
         })?;
         follow_move(&vault, &old, &new_path);
+        crate::tags::follow_tag_move(&vault, &old, &new_path);
         note_changes(&window, &[&old, &new_path]);
         let moved_to = new_path.to_string_lossy().into_owned();
         // Edits kept for it, or for anything inside it, go where it went.
@@ -251,6 +253,7 @@ pub(crate) async fn delete_entry(window: tauri::WebviewWindow, path: String) -> 
             let parent = p.parent().map(Path::to_path_buf);
             trashing().delete(&p).map_err(|error| error.to_string())?;
             prune_empty_trash_parents(parent.as_deref(), &trash);
+            crate::tags::remove_tags_under(&vault, &p);
             note_changes(&window, &[&p]);
             return Ok(());
         }
@@ -266,6 +269,7 @@ pub(crate) async fn delete_entry(window: tauri::WebviewWindow, path: String) -> 
             .into_owned();
         let dest = rename_into_unused(&p, &dest_parent, &name)?;
         follow_move(&vault, &p, &dest);
+        crate::tags::follow_tag_move(&vault, &p, &dest);
         note_changes(&window, &[&p, &dest]);
         Ok(())
     })
@@ -314,6 +318,7 @@ pub(crate) async fn restore_entry(
         let dest = rename_into_unused(&p, &dest_parent, &name)?;
         prune_empty_trash_parents(old_parent.as_deref(), &trash);
         follow_move(&vault, &p, &dest);
+        crate::tags::follow_tag_move(&vault, &p, &dest);
         note_changes(&window, &[&p, &dest]);
         Ok(dest.to_string_lossy().into_owned())
     })
@@ -331,6 +336,7 @@ pub(crate) async fn empty_trash(window: tauri::WebviewWindow) -> Result<(), Stri
         trashing()
             .delete(&trash)
             .map_err(|error| error.to_string())?;
+        crate::tags::remove_tags_under(&vault, &trash);
         note_changes(&window, &[&trash]);
         Ok(())
     })
@@ -760,6 +766,7 @@ pub(crate) async fn duplicate_entry(
         let vault = vault_of(&window);
         let source = within_vault(&vault, Path::new(&path))?;
         let copy = duplicate_file(&source)?;
+        crate::tags::copy_note_tags(&vault, &source, &copy);
         note_changes(&window, &[&copy]);
         Ok(copy.to_string_lossy().into_owned())
     })
@@ -784,6 +791,7 @@ pub(crate) async fn copy_entry(
             return Err("Copies can only be put in a folder".to_string());
         }
         let copy = copy_file_into(&source, &target)?;
+        crate::tags::copy_note_tags(&vault, &source, &copy);
         note_changes(&window, &[&copy]);
         Ok(copy.to_string_lossy().into_owned())
     })

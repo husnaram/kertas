@@ -50,7 +50,7 @@ import {
 import { useNotePreviews } from "./hooks/useNotePreviews";
 import { useTags } from "./hooks/useTags";
 import { isVaultAttachment, type NavScope } from "./lib/noteScope";
-import { addTagToMarkdown, mergeNoteTagsMap, readDocumentTags, removeTagFromMarkdown } from "./lib/noteTags";
+import { extractLegacyFrontmatterTags, mergeNoteTagsMap, normalizeTagName } from "./lib/noteTags";
 import { NOTE_PATTERN } from "./lib/fileIndex";
 import { openerFor } from "./lib/openers";
 import { joinPath } from "./lib/fileTree";
@@ -218,11 +218,26 @@ function App() {
   /** Notes pinned to the top of the sidebar, per vault. */
   const [storedPins, setStoredPins] = usePersistedState<PinStore>("pinnedNotes", {});
   const pins = useMemo(() => readPins(storedPins), [storedPins]);
+  const [noteTagsOverrides, setNoteTagsOverrides] = useState<ReadonlyMap<string, string[]>>(() => new Map());
   // Both lists follow a note that is renamed, moved or deleted.
   const onPathMoved = useCallback(
     (from: string, to: string) => {
       moveRecentFile(from, to);
       setStoredPins((stored) => movePins(readPins(stored), from, to));
+      setNoteTagsOverrides((prev) => {
+        if (prev.size === 0) return prev;
+        let changed = false;
+        const next = new Map<string, string[]>();
+        for (const [k, v] of prev) {
+          if (k === from) {
+            next.set(to, v);
+            changed = true;
+          } else {
+            next.set(k, v);
+          }
+        }
+        return changed ? next : prev;
+      });
     },
     [moveRecentFile, setStoredPins]
   );
@@ -230,6 +245,12 @@ function App() {
     (path: string) => {
       forgetRecentFile(path);
       setStoredPins((stored) => forgetPins(readPins(stored), path));
+      setNoteTagsOverrides((prev) => {
+        if (!prev.has(path)) return prev;
+        const next = new Map(prev);
+        next.delete(path);
+        return next;
+      });
     },
     [forgetRecentFile, setStoredPins]
   );
@@ -254,18 +275,8 @@ function App() {
   // Memoised because the editor reconfigures itself whenever this array's
   // identity changes - rebuilding it every render would put the documents
   // through a reconfiguration on every keystroke.
-  const [docChangeTick, setDocChangeTick] = useState(0);
-  const docChangeListener = useMemo(
-    () =>
-      EditorView.updateListener.of((update) => {
-        if (update.docChanged) setDocChangeTick((tick) => tick + 1);
-      }),
-    []
-  );
-
   const editorPreferences = useMemo(
     () => [
-      docChangeListener,
       ...(vimExtension ? [vimExtension] : []),
       editorFontTheme,
       tabSizeExtension(tabSize),
@@ -275,7 +286,6 @@ function App() {
       ...(zen && zenDimming ? [zenFocus] : []),
     ],
     [
-      docChangeListener,
       vimExtension,
       editorFontTheme,
       tabSize,
@@ -339,7 +349,6 @@ function App() {
     createFile,
     createNote,
     createFolder,
-    readDocument,
     renameEntry,
     duplicateEntry,
     copyEntry,
@@ -381,28 +390,6 @@ function App() {
   const isEditorMain = hasActiveFile && currentOpener !== "image" && currentOpener !== "pdf";
 
   const [tagScanRevision, setTagScanRevision] = useState(0);
-  const prevDirtySize = useRef(0);
-  useEffect(() => {
-    if (prevDirtySize.current > 0 && dirtyPaths.size === 0) {
-      setTagScanRevision((rev) => rev + 1);
-    }
-    prevDirtySize.current = dirtyPaths.size;
-  }, [dirtyPaths.size]);
-
-  const [activeNoteTags, setActiveNoteTags] = useState<string[] | null>(null);
-  useEffect(() => {
-    if (!isEditorMain || !editorView) {
-      setActiveNoteTags((prev) => (prev === null ? prev : null));
-      return;
-    }
-    const next = readDocumentTags(editorView.state.doc.toString());
-    setActiveNoteTags((prev) => {
-      if (prev && prev.length === next.length && prev.every((t, i) => t === next[i])) {
-        return prev;
-      }
-      return next;
-    });
-  }, [isEditorMain, editorView, currentFile, docChangeTick, viewGeneration]);
 
   const scannedTagsIndex = useTags(
     currentFile,
@@ -411,18 +398,49 @@ function App() {
     !!rootPath,
     tagScanRevision
   );
-  const tagsIndex = useMemo(() => {
-    const overrides = new Map<string, readonly string[]>();
-    for (const dirtyPath of dirtyPaths) {
-      if (dirtyPath === currentFile || !dirtyPath.endsWith(".md")) continue;
-      const content = readDocument(dirtyPath);
-      if (content !== null) overrides.set(dirtyPath, readDocumentTags(content));
+  const tagsIndex = useMemo(
+    () => mergeNoteTagsMap(scannedTagsIndex, noteTagsOverrides),
+    [scannedTagsIndex, noteTagsOverrides]
+  );
+  const currentNoteTags = useMemo(
+    () =>
+      currentFile ? (noteTagsOverrides.get(currentFile) ?? tagsIndex.byNote.get(currentFile) ?? []) : [],
+    [currentFile, noteTagsOverrides, tagsIndex]
+  );
+
+  // Migrate any legacy `tags:` YAML frontmatter cleanly into `.kertas/tags.json`
+  // so editor content stays 100% separate from note tags.
+  useEffect(() => {
+    if (!isEditorMain || !editorView || !rootPath || !currentFile || !isWithin(currentFile, rootPath)) {
+      return;
     }
-    if (isEditorMain && currentFile && activeNoteTags !== null) {
-      overrides.set(currentFile, activeNoteTags);
+    const text = editorView.state.doc.toString();
+    const legacy = extractLegacyFrontmatterTags(text);
+    if (!legacy) return;
+
+    const existing = tagsIndex.byNote.get(currentFile) ?? [];
+    const seen = new Set(existing.map((t) => t.toLowerCase()));
+    const merged = [...existing];
+    for (const tag of legacy.tags) {
+      if (!seen.has(tag.toLowerCase())) {
+        seen.add(tag.toLowerCase());
+        merged.push(tag);
+      }
     }
-    return mergeNoteTagsMap(scannedTagsIndex, overrides);
-  }, [scannedTagsIndex, dirtyPaths, currentFile, isEditorMain, activeNoteTags, readDocument]);
+
+    const anchor = editorView.state.selection.main.anchor;
+    const delta = legacy.stripped.length - text.length;
+    const nextAnchor = Math.max(0, Math.min(legacy.stripped.length, anchor + delta));
+    editorView.dispatch({
+      changes: { from: 0, to: text.length, insert: legacy.stripped },
+      selection: { anchor: nextAnchor },
+    });
+
+    setNoteTagsOverrides((prev) => new Map(prev).set(currentFile, merged));
+    void invoke<string[]>("set_note_tags", { path: currentFile, tags: merged })
+      .then(() => setTagScanRevision((rev) => rev + 1))
+      .catch((error) => report("Couldn't migrate note tags", error));
+  }, [isEditorMain, editorView, rootPath, currentFile, viewGeneration, tagsIndex]);
   const untaggedCount = useMemo(
     () => fileIndex.notes.filter((path) => !tagsIndex.byNote.has(path)).length,
     [fileIndex.notes, tagsIndex]
@@ -598,40 +616,43 @@ function App() {
 
   const handleAddNoteTag = useCallback(
     (rawTag: string) => {
-      if (!editorView || !isEditorMain) return;
-      const text = editorView.state.doc.toString();
-      const { next, added } = addTagToMarkdown(text, rawTag);
-      if (!added) return;
-      const anchor = editorView.state.selection.main.anchor;
-      const delta = next.length - text.length;
-      const nextAnchor = Math.max(0, Math.min(next.length, anchor + delta));
-      editorView.dispatch({
-        changes: { from: 0, to: text.length, insert: next },
-        selection: { anchor: nextAnchor },
-        userEvent: "input",
-      });
-      setTagScanRevision((rev) => rev + 1);
+      if (!currentFile || !isEditorMain) return;
+      const tag = normalizeTagName(rawTag);
+      if (!tag) return;
+      if (currentNoteTags.some((t) => t.toLowerCase() === tag.toLowerCase())) return;
+
+      const nextTags = [...currentNoteTags, tag];
+      setNoteTagsOverrides((prev) => new Map(prev).set(currentFile, nextTags));
+      if (rootPath && isWithin(currentFile, rootPath)) {
+        void invoke<string[]>("set_note_tags", { path: currentFile, tags: nextTags })
+          .then((saved) => {
+            setNoteTagsOverrides((prev) => new Map(prev).set(currentFile, saved));
+            setTagScanRevision((rev) => rev + 1);
+          })
+          .catch((error) => report("Couldn't save tag", error));
+      }
     },
-    [editorView, isEditorMain]
+    [currentFile, isEditorMain, currentNoteTags, rootPath]
   );
 
   const handleRemoveNoteTag = useCallback(
     (tag: string) => {
-      if (!editorView || !isEditorMain) return;
-      const text = editorView.state.doc.toString();
-      const next = removeTagFromMarkdown(text, tag);
-      if (next === text) return;
-      const anchor = editorView.state.selection.main.anchor;
-      const delta = next.length - text.length;
-      const nextAnchor = Math.max(0, Math.min(next.length, anchor + delta));
-      editorView.dispatch({
-        changes: { from: 0, to: text.length, insert: next },
-        selection: { anchor: nextAnchor },
-        userEvent: "delete",
-      });
-      setTagScanRevision((rev) => rev + 1);
+      if (!currentFile || !isEditorMain) return;
+      const needle = tag.trim().replace(/^#+/, "").toLowerCase();
+      const nextTags = currentNoteTags.filter((t) => t.toLowerCase() !== needle);
+      if (nextTags.length === currentNoteTags.length) return;
+
+      setNoteTagsOverrides((prev) => new Map(prev).set(currentFile, nextTags));
+      if (rootPath && isWithin(currentFile, rootPath)) {
+        void invoke<string[]>("set_note_tags", { path: currentFile, tags: nextTags })
+          .then((saved) => {
+            setNoteTagsOverrides((prev) => new Map(prev).set(currentFile, saved));
+            setTagScanRevision((rev) => rev + 1);
+          })
+          .catch((error) => report("Couldn't remove tag", error));
+      }
     },
-    [editorView, isEditorMain]
+    [currentFile, isEditorMain, currentNoteTags, rootPath]
   );
 
   /**
@@ -1459,7 +1480,7 @@ function App() {
                 <NoteHeaderBar
                   currentFile={currentFile}
                   rootPath={rootPath}
-                  tags={activeNoteTags ?? []}
+                  tags={currentNoteTags}
                   allTags={tagsIndex.tags}
                   notes={fileIndex.notes}
                   files={fileIndex.files}
