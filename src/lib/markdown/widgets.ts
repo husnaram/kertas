@@ -337,14 +337,16 @@ export class ImageWidget extends WidgetType {
     const image = document.createElement("img");
     image.src = this.src;
     image.alt = this.alt;
-    image.loading = "lazy";
     // Still held to the column by the stylesheet's `max-width`.
     if (this.width) image.style.width = `${this.width}px`;
 
     // Faded in once the bytes are there, so a picture arriving mid-scroll does
     // not snap into place. One already in cache is marked loaded in the same
     // frame, which is what keeps moving the caret past it from flickering.
-    const reveal = () => wrapper.classList.add("cm-md-image-loaded");
+    const reveal = () => {
+      wrapper.classList.add("cm-md-image-loaded");
+      view.requestMeasure();
+    };
     image.addEventListener("load", reveal);
 
     let retriedBlob = false;
@@ -376,7 +378,7 @@ export class ImageWidget extends WidgetType {
 
     wrapper.appendChild(image);
     wrapper.appendChild(this.resizeHandle(view, wrapper, image));
-    if (image.complete) reveal();
+    if (image.complete && image.naturalWidth > 0) reveal();
     return wrapper;
   }
 

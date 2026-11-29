@@ -3,14 +3,28 @@ import { invoke } from "@tauri-apps/api/core";
 /** The folder a note's images and attachments are filed under. */
 export const MEDIA_FOLDER = "attachments";
 
+/** Strips Windows verbatim `\\?\` / `\\?\UNC\` prefixes so drive paths compare normally. */
+function stripExtendedPrefix(path: string) {
+  if (/^[\\/]{2}\?[\\/]UNC[\\/]/i.test(path)) {
+    return `//${path.slice(8)}`;
+  }
+  if (/^[\\/]{2}\?[\\/]/.test(path)) {
+    return path.slice(4);
+  }
+  return path;
+}
+
 /** Splits a path on either separator, so Windows and POSIX paths both work. */
 function segments(path: string) {
-  return path.split(/[\\/]+/).filter(Boolean);
+  return stripExtendedPrefix(path)
+    .split(/[\\/]+/)
+    .filter(Boolean);
 }
 
 /** The separator the host is already using, inferred from the path itself. */
 function separatorFor(path: string) {
-  return path.includes("\\") && !path.includes("/") ? "\\" : "/";
+  const clean = stripExtendedPrefix(path);
+  return clean.includes("\\") && !clean.includes("/") ? "\\" : "/";
 }
 
 export function joinPath(parent: string, name: string) {
@@ -27,13 +41,14 @@ export function fileNameOf(path: string) {
  * share names are compared without regard to case, as Windows compares them.
  */
 function rootOf(path: string) {
-  const drive = /^([a-z]):/i.exec(path);
+  const clean = stripExtendedPrefix(path);
+  const drive = /^([a-z]):/i.exec(clean);
   if (drive) return `${drive[1].toUpperCase()}:`;
 
-  const share = /^[\\/]{2}([^\\/]+)[\\/]+([^\\/]+)/.exec(path);
+  const share = /^[\\/]{2}([^\\/]+)[\\/]+([^\\/]+)/.exec(clean);
   if (share) return `//${share[1]}/${share[2]}`.toLowerCase();
 
-  return /^[\\/]/.test(path) ? "/" : "";
+  return /^[\\/]/.test(clean) ? "/" : "";
 }
 
 /**
@@ -57,7 +72,7 @@ function comparable(path: string) {
 export function relativePath(directory: string, target: string) {
   // Paths on different drives, or different network shares, have no way from
   // one to the other: `../..` never leaves `C:`. The target is given whole.
-  if (rootOf(directory) !== rootOf(target)) return target.replace(/\\/g, "/");
+  if (rootOf(directory) !== rootOf(target)) return stripExtendedPrefix(target).replace(/\\/g, "/");
 
   const from = comparable(directory);
   const to = comparable(target);

@@ -73,4 +73,11 @@ describe("relativePath", () => {
   test("still compares folder names below the root as written", () => {
     expect(relativePath("/vault/Notes", "/vault/notes/x.png")).toBe("../notes/x.png");
   });
+
+  test("strips Windows verbatim extended prefixes so dropped paths stay relative", () => {
+    expect(relativePath("C:\\vault\\notes", "\\\\?\\C:\\vault\\attachments\\foto.png")).toBe(
+      "../attachments/foto.png"
+    );
+    expect(relativePath("C:\\vault", "\\\\?\\UNC\\nas\\pics\\x.png")).toBe("//nas/pics/x.png");
+  });
 });

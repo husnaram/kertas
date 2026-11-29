@@ -210,6 +210,7 @@ pub(crate) async fn write_media(
 
     off_thread(move || {
         let vault = vault_of(&window);
+        let root = crate::state::locked(&vault.root).clone();
 
         let directory = preferred_directory(Path::new(&directory));
         let directory = within_vault_to_write(&vault, &directory)?;
@@ -223,7 +224,16 @@ pub(crate) async fn write_media(
         std::io::Write::write_all(&mut file, &bytes).map_err(|e| e.to_string())?;
         crate::search::note_changes(&window, &[&path]);
 
-        Ok(path.to_string_lossy().into_owned())
+        let shown = vault.index.display_root();
+        let display = match root {
+            Some(ref r) if !shown.as_os_str().is_empty() => path
+                .strip_prefix(r)
+                .map(|rel| shown.join(rel))
+                .unwrap_or_else(|_| path.clone()),
+            _ => path.clone(),
+        };
+
+        Ok(display.to_string_lossy().into_owned())
     })
     .await
 }
