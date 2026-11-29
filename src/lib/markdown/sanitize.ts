@@ -321,3 +321,85 @@ export function renderHtml(html: string, directory: string) {
   const template = templateFor(html, directory);
   return template ? (template.cloneNode(true) as DocumentFragment) : document.createDocumentFragment();
 }
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const XLINK_NS = "http://www.w3.org/1999/xlink";
+const DANGEROUS_SVG_TAGS = new Set(["script", "iframe", "object", "embed"]);
+const SVG_URL_ATTRS = new Set(["href", "xlink:href", "src"]);
+
+/**
+ * Parses an SVG string into a standalone SVG element outside HTML `innerHTML`,
+ * stripping scriptable tags/event attributes and scoping `<defs>` IDs with
+ * `idPrefix` so unmounting one widget never drops glyph refs used by another.
+ */
+export function parseSafeSvg(svgText: string, idPrefix?: string): SVGSVGElement | null {
+  const parsed = new DOMParser().parseFromString(svgText, "image/svg+xml");
+  const root = parsed.documentElement;
+  if (!root || root.nodeName.toLowerCase() !== "svg" || root.querySelector("parsererror")) {
+    return null;
+  }
+
+  const walk = (node: Element) => {
+    for (const child of Array.from(node.children)) {
+      const tag = child.localName.toLowerCase();
+      if (DANGEROUS_SVG_TAGS.has(tag)) {
+        child.remove();
+        continue;
+      }
+      walk(child);
+    }
+
+    for (const attr of Array.from(node.attributes)) {
+      const name = attr.name.toLowerCase();
+      if (name.startsWith("on")) {
+        node.removeAttribute(attr.name);
+        continue;
+      }
+      if (SVG_URL_ATTRS.has(name)) {
+        const val = attr.value.trim();
+        if (val && !val.startsWith("#")) {
+          node.removeAttribute(attr.name);
+          continue;
+        }
+      }
+      if (/javascript:/i.test(attr.value)) {
+        node.removeAttribute(attr.name);
+      }
+    }
+  };
+
+  walk(root);
+
+  if (idPrefix) {
+    const idMap = new Map<string, string>();
+    for (const el of Array.from(root.querySelectorAll("[id]"))) {
+      const id = el.getAttribute("id");
+      if (!id) continue;
+      const scoped = `${idPrefix}${id}`;
+      idMap.set(id, scoped);
+      el.setAttribute("id", scoped);
+    }
+    if (idMap.size > 0) {
+      for (const el of [root, ...Array.from(root.querySelectorAll("*"))]) {
+        for (const attr of Array.from(el.attributes)) {
+          if (attr.name === "id") continue;
+          let value = attr.value;
+          if (value.startsWith("#")) {
+            const target = idMap.get(value.slice(1));
+            if (target) {
+              if (attr.namespaceURI === XLINK_NS) el.setAttributeNS(XLINK_NS, attr.name, `#${target}`);
+              else el.setAttribute(attr.name, `#${target}`);
+            }
+          } else if (value.includes("url(#")) {
+            value = value.replace(/url\(#([^)]+)\)/g, (_m, ref: string) => `url(#${idMap.get(ref) ?? ref})`);
+            el.setAttribute(attr.name, value);
+          }
+        }
+      }
+    }
+  }
+
+  const imported = document.importNode(root, true);
+  if (imported.namespaceURI !== SVG_NS) return null;
+  return imported as unknown as SVGSVGElement;
+}

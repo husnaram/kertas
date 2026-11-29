@@ -616,8 +616,10 @@ const editorTheme = EditorView.theme(
        inside an HTML block are drawn as real blank lines. Headings and list
        markers have to be restated too, since Tailwind's preflight strips them
        from every element on the page. */
-    ".cm-md-math": { whiteSpace: "normal" },
+    ".cm-md-math": { whiteSpace: "normal", display: "inline-block", verticalAlign: "middle" },
+    ".cm-md-math svg": { display: "inline-block", maxWidth: "100%", height: "auto", overflow: "visible" },
     ".cm-md-math-block": { display: "block", padding: "0.5em 0", textAlign: "center", overflowX: "auto" },
+    ".cm-md-math-block svg": { display: "block", margin: "0 auto", maxWidth: "100%", height: "auto" },
     /* A Mermaid diagram: fitted to the column, centred, with the button that
        opens it full size in its corner. The source shows, set as code, while
        it draws, and the error in place of it when it does not parse. */

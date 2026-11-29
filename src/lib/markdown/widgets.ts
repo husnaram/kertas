@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { syntaxTree } from "@codemirror/language";
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
@@ -5,7 +6,7 @@ import { areaField, refresh, textField } from "./fields";
 import { Property, frontmatterRange, readFrontmatter } from "./frontmatter";
 import { DEFAULT_EDITOR_FONT_SIZE } from "../fonts";
 import { clampImageWidth, withImageWidth } from "./imageSize";
-import { renderHtml } from "./sanitize";
+import { parseSafeSvg, renderHtml } from "./sanitize";
 import { showLightbox } from "./lightbox";
 import { safeExternalHref } from "./sources";
 import { showPopupMenu } from "./popupMenu";
@@ -212,21 +213,33 @@ export class HtmlWidget extends WidgetType {
   }
 }
 
-/**
- * KaTeX is the largest thing the editor can ask for, and most notes have no
- * math in them, so it is fetched the first time a note shows some.
- */
-let katex: Promise<typeof import("katex").default> | null = null;
+const TYPST_CACHE_LIMIT = 512;
+const typstCache = new Map<string, Promise<string>>();
+let typstWidgetSeq = 0;
 
-function loadKatex() {
-  katex ??= import("katex").then((module) => module.default);
-  return katex;
+function renderTypstMath(tex: string, block: boolean) {
+  const key = `${block ? "B" : "I"}\u0000${tex}`;
+  let pending = typstCache.get(key);
+  if (pending === undefined) {
+    pending = invoke<string>("render_typst_math", { source: tex, block }).catch((error) => {
+      typstCache.delete(key);
+      throw error;
+    });
+    if (typstCache.size >= TYPST_CACHE_LIMIT) {
+      typstCache.delete(typstCache.keys().next().value as string);
+    }
+    typstCache.set(key, pending);
+  } else {
+    typstCache.delete(key);
+    typstCache.set(key, pending);
+  }
+  return pending;
 }
 
 /**
- * TeX drawn as the math it stands for. Rendered as MathML, which the webviews
- * nuza runs in all draw themselves: that needs none of KaTeX's stylesheet or
- * fonts, so the app does not grow by a megabyte of typefaces for it.
+ * Typst math expression rendered natively in Rust to SVG with adaptive theme
+ * color and LRU caching. Keeps the raw source visible until the SVG arrives,
+ * or on syntax errors.
  */
 export class MathWidget extends WidgetType {
   constructor(
@@ -245,26 +258,24 @@ export class MathWidget extends WidgetType {
     wrapper.className = this.block ? "cm-md-math cm-md-math-block" : "cm-md-math";
     // The source stands in for the few milliseconds the first render takes.
     wrapper.textContent = this.tex;
+    const prefix = `typst-${++typstWidgetSeq}-`;
 
-    loadKatex().then(
-      (renderer) => {
-        wrapper.textContent = "";
-        renderer.render(this.tex, wrapper, {
-          displayMode: this.block,
-          output: "mathml",
-          throwOnError: false,
-        });
+    renderTypstMath(this.tex, this.block).then(
+      (svgText) => {
+        const svg = parseSafeSvg(svgText, prefix);
+        if (!svg) return;
+        wrapper.replaceChildren(svg);
         // A block changes height when it is drawn; the editor has to hear it.
         view.requestMeasure();
       },
       () => {
-        // The chunk did not load: the source it already shows is the fallback.
+        // Invalid Typst or non-Tauri preview: the source already shown is the fallback.
       }
     );
     return wrapper;
   }
 
-  /** Clicking rendered math should put the caret in the TeX behind it. */
+  /** Clicking rendered math should put the caret in the Typst expression behind it. */
   ignoreEvent() {
     return false;
   }

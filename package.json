@@ -37,7 +37,6 @@
     "cn": "^0.4.0",
     "dictionary-en": "^4.0.0",
     "dictionary-en-gb": "^3.0.0",
-    "katex": "^0.19.0",
     "lucide-react": "^1.47.0",
     "mermaid": "^11.17.2",
     "nspell": "^2.1.5",
@@ -49,7 +48,6 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@tauri-apps/cli": "^2",
-    "@types/katex": "^0.16.8",
     "@types/node": "^26.6.2",
     "@types/nspell": "^2.1.6",
     "@types/react": "^19.1.8",
