@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ChevronsDownUp, FilePlus, Folder, FolderPlus, Layers, Pin } from "lucide-react";
+import { ChevronsDownUp, FilePlus, Folder, FolderPlus, Layers, Pin, Settings } from "lucide-react";
 import { cn } from "cn";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { draggedPaths, endDrag } from "@/lib/dragSource";
@@ -118,6 +118,8 @@ interface SidebarProps {
   vimEnabled?: boolean;
   /** Hands the keyboard back to the editor, for Escape. */
   onReturnFocus?: () => void;
+  /** Opens application Settings from Column 1's footer rail. */
+  onOpenSettings?: () => void;
   ref?: Ref<SidebarHandle>;
 }
 
@@ -160,6 +162,7 @@ function Sidebar({
   onJumpToHeading,
   vimEnabled = false,
   onReturnFocus,
+  onOpenSettings,
   ref,
 }: SidebarProps) {
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
@@ -930,6 +933,21 @@ function Sidebar({
         onRename={onRenameVault}
         onForget={onForgetVault}
       />
+
+      {onOpenSettings && (
+        <div className="shrink-0 border-t border-[var(--sn-border)] px-2 py-1.5">
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            title="Settings"
+            aria-label="Settings"
+            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-zinc-300 transition-colors hover:bg-[var(--sn-nav-selected)] hover:text-white compact:py-1"
+          >
+            <Settings size={14} className="shrink-0 text-zinc-400" />
+            <span>Settings</span>
+          </button>
+        </div>
+      )}
 
       {contextMenu && (
         <ContextMenu

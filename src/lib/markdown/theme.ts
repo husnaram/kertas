@@ -62,15 +62,15 @@ const editorTheme = EditorView.theme(
     },
     "&.cm-focused": { outline: "none" },
 
-    /* The horizontal breathing room. `clamp` keeps a narrow window usable
-       instead of squeezing the text into a gutter-wide strip. */
+    /* The horizontal breathing room: compact and balanced, keeping the prose
+       close to the header and side edge like Standard Notes. */
     ".cm-scroller": {
-      padding: "0 clamp(1rem, 7vw, 4.5rem)",
+      padding: "0 clamp(1rem, 2.5vw, 2rem)",
       alignItems: "flex-start",
     },
 
-    /* The column itself: capped, centred, with a deep run-out at the bottom so
-       the line you are typing never sits pinned to the window edge. */
+    /* The column itself: generous measure with moderate top padding and clean
+       bottom run-out so the line you are typing stays comfortable. */
     ".cm-content": {
       maxWidth: MEASURE,
       // Held at one width while a side panel slides, so the text is not
@@ -78,7 +78,7 @@ const editorTheme = EditorView.theme(
       width: "var(--nuza-steady-column, 100%)",
       flexGrow: "var(--nuza-steady-grow, 1)",
       margin: "0 auto",
-      padding: "4rem 0 45vh",
+      padding: "1.5rem 0 30vh",
       lineHeight: LINE_HEIGHT,
       caretColor: ink.caret,
     },

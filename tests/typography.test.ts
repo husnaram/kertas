@@ -14,9 +14,9 @@ import {
 } from "../src/lib/fonts";
 
 describe("text column width", () => {
-  test("the default is the width the column has always had", () => {
-    // 44rem at the app's 16px root.
-    expect(DEFAULT_CONTENT_WIDTH).toBe(44 * 16);
+  test("the default gives prose comfortable room without oversized margins", () => {
+    // 60rem at the app's 16px root.
+    expect(DEFAULT_CONTENT_WIDTH).toBe(60 * 16);
   });
 
   test("is held between its limits, and whole", () => {
@@ -46,8 +46,8 @@ describe("the measure in em", () => {
   // The whole point: the column is a line length in characters, so the editor's
   // own font size scales it. A measure in pixels held still while the text
   // zoomed, which fit fewer words on a line at every step.
-  test("the default width is the 44em the column has always been", () => {
-    expect(measureEm(DEFAULT_CONTENT_WIDTH)).toBe(44);
+  test("the default width is the 60em comfortable reading column", () => {
+    expect(measureEm(DEFAULT_CONTENT_WIDTH)).toBe(60);
   });
 
   test("is the width divided by the default text size", () => {

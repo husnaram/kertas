@@ -18,9 +18,17 @@ interface WritingStatsProps {
   saved: boolean;
   /** Non-null when Column 3 is showing an image or PDF instead of an editor buffer. */
   viewerKind?: "image" | "pdf" | null;
+  /** True when Column 3 currently has no note or file open. */
+  noNote?: boolean;
 }
 
-function WritingStats({ subscribeToStats, notePath, saved, viewerKind = null }: WritingStatsProps) {
+function WritingStats({
+  subscribeToStats,
+  notePath,
+  saved,
+  viewerKind = null,
+  noNote = false,
+}: WritingStatsProps) {
   const { words, characters, paragraphs } = useDocumentStats(subscribeToStats);
   const { shows, menu, menuItems, openMenu, closeMenu } = useStatusItems(OFFERED);
 
@@ -47,12 +55,14 @@ function WritingStats({ subscribeToStats, notePath, saved, viewerKind = null }: 
       onContextMenu={openMenu}
       className="@container animate-fade-in relative z-10 flex h-7 compact:h-6 shrink-0 items-center justify-end gap-5 overflow-hidden whitespace-nowrap border-t border-[var(--sn-border)] px-5 text-xs text-zinc-500"
     >
-      {shows("age") && (
+      {!noNote && shows("age") && (
         <span className="contents @max-[380px]:hidden">
           <NoteAge path={notePath} saved={saved} />
         </span>
       )}
-      {viewerKind ? (
+      {noNote ? (
+        <span>No note open</span>
+      ) : viewerKind ? (
         <span>{viewerKind === "pdf" ? "PDF viewer" : "Image viewer"}</span>
       ) : (
         <>

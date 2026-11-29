@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { ChevronDown, PanelLeft, Save, Settings } from "lucide-react";
+import { ChevronDown, PanelLeft, Save } from "lucide-react";
 import { isMacPlatform } from "@/lib/platform";
 import TabBar from "./TabBar";
 import ContextMenu, { ContextMenuItem } from "./Sidebar/ContextMenu";
@@ -16,9 +16,12 @@ interface EditorHeaderProps {
   onTabMenu: (path: string, x: number, y: number) => void;
   /** A tab let go of outside the window: it leaves for a window of its own. */
   onTearOffTab: (path: string, frame: { x: number; y: number; width: number; height: number }) => void;
-  onOpenSettings: () => void;
   onSave: () => void;
   onToggleSidebar: () => void;
+  /** Whether a note or file is currently active in Column 3. */
+  hasActiveFile?: boolean;
+  /** Whether edits automatically persist to disk. */
+  autoSave?: boolean;
   /** A note on its own: the tabs give way to a picker of recent notes. */
   single?: boolean;
   /** Whether to leave space at the leading edge for macOS traffic lights. */
@@ -84,9 +87,10 @@ function EditorHeader({
   onReorderTabs,
   onTabMenu,
   onTearOffTab,
-  onOpenSettings,
   onSave,
   onToggleSidebar,
+  hasActiveFile = true,
+  autoSave = true,
   single = false,
   showTrafficLightPadding = true,
   recentPaths = [],
@@ -95,13 +99,15 @@ function EditorHeader({
   // macOS traffic lights overlay the top-left corner of the window, so Column 3
   // only clears them when Columns 1 & 2 are collapsed, on the right, or in single-note mode.
   const leadingPadding = isMacPlatform() && showTrafficLightPadding ? "pl-24" : "pl-4";
+  const isCurrentDirty = hasActiveFile && dirtyPaths.has(currentFile);
+  const saveLabel = isCurrentDirty ? (autoSave ? "Saving…" : "Unsaved") : "Saved";
 
   return (
     <header
       data-tauri-drag-region
       className={`relative h-11 compact:h-9 shrink-0 flex items-center gap-4 border-b border-[var(--sn-border)] pr-4 ${leadingPadding}`}
     >
-      {single ? (
+      {single && hasActiveFile ? (
         <NotePicker
           currentFile={currentFile}
           recentPaths={recentPaths}
@@ -123,27 +129,28 @@ function EditorHeader({
       )}
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
-        <button
-          data-tauri-drag-region="false"
-          title="Settings"
-          aria-label="Settings"
-          className="flex items-center gap-1.5 rounded-md p-1.5 text-sm text-zinc-400 hover:bg-[var(--sn-contrast-bg)] hover:text-white cursor-pointer transition-colors"
-          onClick={onOpenSettings}
-        >
-          <Settings size={14} />
-        </button>
+        {hasActiveFile && (
+          <>
+            <span className="mr-1 text-[11px] font-medium text-zinc-500">{saveLabel}</span>
+            <button
+              data-tauri-drag-region="false"
+              title="Save now"
+              aria-label="Save note"
+              className="flex items-center gap-1.5 rounded-md p-1.5 text-sm text-zinc-400 hover:bg-[var(--sn-contrast-bg)] hover:text-white cursor-pointer transition-colors"
+              onClick={onSave}
+            >
+              <Save size={14} />
+            </button>
+          </>
+        )}
 
-        <button
-          data-tauri-drag-region="false"
-          title="Save note"
-          aria-label="Save note"
-          className="flex items-center gap-1.5 rounded-md p-1.5 text-sm text-zinc-400 hover:bg-[var(--sn-contrast-bg)] hover:text-white cursor-pointer transition-colors"
-          onClick={onSave}
+        <div
+          className={
+            hasActiveFile
+              ? "ml-1 border-l border-[var(--sn-border)] pl-2.5 flex items-center h-4"
+              : "flex items-center h-4"
+          }
         >
-          <Save size={14} />
-        </button>
-
-        <div className="ml-1 border-l border-[var(--sn-border)] pl-2.5 flex items-center h-4">
           <button
             title="Toggle navigation panes"
             aria-label="Toggle sidebar"

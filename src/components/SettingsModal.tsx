@@ -25,6 +25,8 @@ const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon }[] = [
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  autoSave: boolean;
+  setAutoSave: (enabled: boolean) => void;
   vimEnabled: boolean;
   setVimEnabled: (enabled: boolean) => void;
   vimBar: VimBarStyle;
@@ -76,6 +78,8 @@ interface SettingsModalProps {
 export default function SettingsModal({
   isOpen,
   onClose,
+  autoSave,
+  setAutoSave,
   vimEnabled,
   setVimEnabled,
   vimBar,
@@ -185,6 +189,8 @@ export default function SettingsModal({
           <div className="flex-1 min-w-0 overflow-y-auto p-4">
             {activeSection === "general" && (
               <GeneralSettings
+                autoSave={autoSave}
+                setAutoSave={setAutoSave}
                 vimEnabled={vimEnabled}
                 setVimEnabled={setVimEnabled}
                 vimBar={vimBar}

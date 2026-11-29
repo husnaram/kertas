@@ -38,6 +38,7 @@ function renderSidebar(rootPath: string | null, populated = false) {
       onResizeStart={noop}
       onResizeReset={noop}
       isResizing={false}
+      onOpenSettings={noop}
     />
   );
 }
@@ -67,5 +68,7 @@ describe("sidebar navigation rail", () => {
     const populatedHtml = renderSidebar("/vault", true);
     expect(populatedHtml).toContain("attachments");
     expect(populatedHtml).not.toContain("note.md");
+    expect(populatedHtml).toContain('aria-label="Settings"');
+    expect(populatedHtml).toContain("Settings");
   });
 });

@@ -17,6 +17,8 @@ import {
 const TAB_SIZE_CHOICES = TAB_SIZES.map((size) => ({ id: String(size), label: `${size} Spaces` }));
 
 interface GeneralSettingsProps {
+  autoSave: boolean;
+  setAutoSave: (enabled: boolean) => void;
   vimEnabled: boolean;
   setVimEnabled: (enabled: boolean) => void;
   vimBar: VimBarStyle;
@@ -104,6 +106,8 @@ function VimBarSettings({
 }
 
 export default function GeneralSettings({
+  autoSave,
+  setAutoSave,
   vimEnabled,
   setVimEnabled,
   vimBar,
@@ -128,6 +132,12 @@ export default function GeneralSettings({
 }: GeneralSettingsProps) {
   return (
     <div className="divide-y divide-zinc-800">
+      <SettingRow
+        title="Auto Save"
+        description="Automatically save notes to disk shortly after you stop typing"
+      >
+        <Switch checked={autoSave} onCheckedChange={setAutoSave} />
+      </SettingRow>
       <SettingRow title="Vim Mode" description="Enable Vim keybindings for the editor">
         <Switch checked={vimEnabled} onCheckedChange={setVimEnabled} />
       </SettingRow>

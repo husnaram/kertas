@@ -63,7 +63,7 @@ export function clampEditorFontSize(size: number) {
  * characters, and zooming keeps that length while changing how big the
  * characters are.
  */
-export const DEFAULT_CONTENT_WIDTH = 704;
+export const DEFAULT_CONTENT_WIDTH = 960;
 export const MIN_CONTENT_WIDTH = 480;
 export const MAX_CONTENT_WIDTH = 1600;
 export const CONTENT_WIDTH_STEP = 8;

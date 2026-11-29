@@ -128,6 +128,7 @@ function App() {
   }, []);
   // Off by default: Vim is something you go and turn on, not something a note
   // taking app should assume about whoever just opened it.
+  const [autoSave, setAutoSave] = usePersistedState("autoSave", true);
   const [vimEnabled, setVimEnabled] = usePersistedState("vimEnabled", false);
   const [vimBar, setVimBar] = usePersistedState<VimBarStyle>("vimBar", DEFAULT_VIM_BAR);
   const vimBarPalette = useMemo(() => vimBarColors(vimBar), [vimBar]);
@@ -336,6 +337,7 @@ function App() {
     attachFiles,
   } = useFileOperations({
     preferences: editorPreferences,
+    autoSave,
     onFolderOpened,
     onPathMoved,
     onPathDeleted,
@@ -360,8 +362,9 @@ function App() {
   const panelSpace = isSidebarOpen && !zen && !singleNote ? sidebarWidth + notesListWidth : 0;
   useSteadyColumn(editorArea, panelSpace, !isResizing && !isResizingNotes);
 
+  const hasActiveFile = currentFile !== "";
   const currentOpener = openerFor(currentFile);
-  const isEditorMain = currentOpener !== "image" && currentOpener !== "pdf";
+  const isEditorMain = hasActiveFile && currentOpener !== "image" && currentOpener !== "pdf";
 
   const tagsIndex = useTags(
     currentFile,
@@ -768,6 +771,13 @@ function App() {
   const toggleSettings = useMemo<ToggleSetting[]>(
     () => [
       {
+        id: "auto-save",
+        title: "Auto Save",
+        description: "Automatically save notes to disk shortly after editing",
+        enabled: autoSave,
+        onToggle: setAutoSave,
+      },
+      {
         id: "vim-mode",
         title: "Vim Mode",
         description: "Enable Vim keybindings for the editor",
@@ -839,6 +849,8 @@ function App() {
       },
     ],
     [
+      autoSave,
+      setAutoSave,
       vimEnabled,
       setVimEnabled,
       showLineNumbers,
@@ -870,7 +882,7 @@ function App() {
    * where the Dock brings it back as it was; closed, for any other.
    */
   const closeCurrentTab = useCallback(() => {
-    const nothingOpen = openPaths.length <= 1 && currentFile === UNTITLED_FILE;
+    const nothingOpen = !currentFile || (openPaths.length <= 1 && currentFile === UNTITLED_FILE);
     if (nothingOpen) {
       invoke("close_or_hide_window").catch((error) => report("Couldn't close the window", error));
       return;
@@ -1149,6 +1161,7 @@ function App() {
                 onJumpToHeading={onJumpToHeading}
                 vimEnabled={vimEnabled}
                 onReturnFocus={returnFocusToEditor}
+                onOpenSettings={openSettings}
               />
             </div>
 
@@ -1198,9 +1211,10 @@ function App() {
                 onReorderTabs={reorderTabs}
                 onTabMenu={openTabMenu}
                 onTearOffTab={tearOffTab}
-                onOpenSettings={openSettings}
                 onSave={save}
                 onToggleSidebar={toggleSidebar}
+                hasActiveFile={hasActiveFile}
+                autoSave={autoSave}
                 single={singleNote}
                 showTrafficLightPadding={!isSidebarOpen || singleNote || sidebarSide === "right"}
                 recentPaths={recentFiles}
@@ -1232,7 +1246,7 @@ function App() {
               )}
               {sideFile && isEditorMain && <div className="h-8 shrink-0 print:hidden" aria-hidden />}
 
-              {currentOpener === "image" && (
+              {hasActiveFile && currentOpener === "image" && (
                 <ImageViewerPane
                   path={currentFile}
                   rootPath={rootPath}
@@ -1240,13 +1254,55 @@ function App() {
                   onOpenToSide={(path) => void openToSide(path)}
                 />
               )}
-              {currentOpener === "pdf" && (
+              {hasActiveFile && currentOpener === "pdf" && (
                 <PdfViewerPane
                   path={currentFile}
                   rootPath={rootPath}
                   activeNoteDir={directoryOf(currentFile)}
                   onOpenToSide={(path) => void openToSide(path)}
                 />
+              )}
+              {!hasActiveFile && (
+                <div className="animate-fade-in flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center print:hidden">
+                  <div className="space-y-1.5">
+                    <p className="text-sm font-semibold text-white">No note open</p>
+                    <p className="max-w-xs text-xs leading-relaxed text-zinc-500">
+                      {rootPath
+                        ? "Select a note from the list or create a new one to start writing."
+                        : "Open a folder from the left sidebar or start a new scratch note."}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void createNote(sidebarRef.current?.newNoteFolder())}
+                      className="cursor-pointer rounded-md px-3.5 py-1.5 text-xs font-medium transition hover:brightness-110"
+                      style={{
+                        backgroundColor: "var(--nuza-accent)",
+                        color: "var(--sn-accent-contrast)",
+                      }}
+                    >
+                      New Note
+                    </button>
+                    {!rootPath ? (
+                      <button
+                        type="button"
+                        onClick={() => void openFolder()}
+                        className="cursor-pointer rounded-md border border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:text-white"
+                      >
+                        Open Folder
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setIsQuickOpenOpen(true)}
+                        className="cursor-pointer rounded-md border border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:text-white"
+                      >
+                        Quick Open ({formatBinding(keymapBindings["quick-open"])})
+                      </button>
+                    )}
+                  </div>
+                </div>
               )}
 
               <div
@@ -1256,11 +1312,13 @@ function App() {
                 className={isEditorMain ? "flex-1 min-h-0 print:h-auto" : "hidden"}
               />
 
-              <SplitDropZone
-                activePath={currentFile}
-                hasSplit={!!sideFile}
-                onDrop={(path) => void openToSide(path)}
-              />
+              {hasActiveFile && (
+                <SplitDropZone
+                  activePath={currentFile}
+                  hasSplit={!!sideFile}
+                  onDrop={(path) => void openToSide(path)}
+                />
+              )}
               {isEditorMain && sectionGuides && !zen && (
                 <SectionGuides outline={outline} onJump={onJumpToHeading} />
               )}
@@ -1328,14 +1386,20 @@ function App() {
                   notePath={notePath}
                   saved={!dirtyPaths.has(currentFile)}
                   colors={vimBarPalette}
-                  viewerKind={!isEditorMain ? (currentOpener === "pdf" ? "pdf" : "image") : null}
+                  viewerKind={
+                    hasActiveFile && !isEditorMain ? (currentOpener === "pdf" ? "pdf" : "image") : null
+                  }
+                  noNote={!hasActiveFile}
                 />
               ) : (
                 <WritingStats
                   subscribeToStats={subscribeToStats}
                   notePath={notePath}
                   saved={!dirtyPaths.has(currentFile)}
-                  viewerKind={!isEditorMain ? (currentOpener === "pdf" ? "pdf" : "image") : null}
+                  viewerKind={
+                    hasActiveFile && !isEditorMain ? (currentOpener === "pdf" ? "pdf" : "image") : null
+                  }
+                  noNote={!hasActiveFile}
                 />
               )}
             </div>
@@ -1391,6 +1455,8 @@ function App() {
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
+        autoSave={autoSave}
+        setAutoSave={setAutoSave}
         vimEnabled={vimEnabled}
         setVimEnabled={setVimEnabled}
         vimBar={vimBar}

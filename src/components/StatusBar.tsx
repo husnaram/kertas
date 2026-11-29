@@ -37,6 +37,8 @@ interface StatusBarProps {
   colors: VimBarColors;
   /** Non-null when Column 3 is showing an image or PDF instead of an editor buffer. */
   viewerKind?: "image" | "pdf" | null;
+  /** True when Column 3 currently has no note or file open. */
+  noNote?: boolean;
 }
 
 /** CodeMirror's mode names that have a badge of their own. */
@@ -54,9 +56,11 @@ function StatusBar({
   saved,
   colors,
   viewerKind = null,
+  noNote = false,
 }: StatusBarProps) {
-  const modeStyle = !viewerKind && MODES.has(mode) ? vimBarBadge(colors[mode as VimBarSlot]) : undefined;
-  const fileName = currentFile.split(/[/\\]/).pop() || "untitled.md";
+  const modeStyle =
+    !viewerKind && !noNote && MODES.has(mode) ? vimBarBadge(colors[mode as VimBarSlot]) : undefined;
+  const fileName = currentFile.split(/[/\\]/).pop() || "";
   const timestamp = useClock();
   const { words, line, column } = useDocumentStats(subscribeToStats);
   const { shows, menu, menuItems, openMenu, closeMenu } = useStatusItems(OFFERED);
@@ -78,7 +82,9 @@ function StatusBar({
           {modeStyle ? `--${mode}--` : ""}
         </span>
         <span className="font-light text-xs text-gray-500 flex items-center gap-3 px-4">
-          {viewerKind ? (
+          {noNote ? (
+            <span>No note open</span>
+          ) : viewerKind ? (
             <span>{viewerKind === "pdf" ? "PDF viewer" : "Image viewer"}</span>
           ) : (
             <>
@@ -92,7 +98,7 @@ function StatusBar({
               )}
             </>
           )}
-          {shows("age") && (
+          {!noNote && shows("age") && (
             <span className="contents @max-[780px]:hidden">
               <NoteAge path={notePath} saved={saved} />
             </span>
@@ -101,7 +107,9 @@ function StatusBar({
       </div>
 
       <span className="font-light text-xs text-gray-400 flex h-full min-w-0 flex-1 items-center justify-end gap-2">
-        {shows("fileName") && <span className="min-w-0 truncate @max-[520px]:hidden">{fileName}</span>}
+        {!noNote && shows("fileName") && fileName && (
+          <span className="min-w-0 truncate @max-[520px]:hidden">{fileName}</span>
+        )}
         {shows("clock") && (
           <span
             className="text-xs font-medium uppercase px-4 h-full flex shrink-0 items-center w-fit ml-2"

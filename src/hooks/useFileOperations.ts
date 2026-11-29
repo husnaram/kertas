@@ -101,6 +101,8 @@ const AUTOSAVE_RETRY_DELAY = 10_000;
 interface UseFileOperationsOptions {
   /** Editor extensions that follow the app's settings. */
   preferences: Extension;
+  /** Whether edits to open notes are automatically written back to disk. */
+  autoSave?: boolean;
   /** Called after a folder is successfully opened, with the folder's path. */
   onFolderOpened?: (path: string) => void;
   /** Called when a file or folder is renamed or moved, for lists of paths kept elsewhere. */
@@ -117,6 +119,7 @@ interface OpenedFolder {
 /** Owns the editor's open documents and every Tauri file-system round trip. */
 export function useFileOperations({
   preferences,
+  autoSave = true,
   onFolderOpened,
   onPathMoved,
   onPathDeleted,
@@ -132,19 +135,14 @@ export function useFileOperations({
   const [naming, setNaming] = useState<{ path: string; suggested: string } | null>(null);
   const pathListeners = useRef({ onPathMoved, onPathDeleted });
   pathListeners.current = { onPathMoved, onPathDeleted };
-  // Read once, on the way up: the editor is built around this, and a later
-  // read would be of whatever the app has since written back.
-  const [firstDraftContent] = useState(() => readScratch()[UNTITLED_FILE] ?? "");
-  const [currentFile, setCurrentFile] = useState<string>(UNTITLED_FILE);
-  const [openPaths, setOpenPaths] = useState<string[]>([UNTITLED_FILE]);
+  // Start with no note open so opening Kertas lands cleanly on an empty workspace.
+  const [currentFile, setCurrentFile] = useState<string>("");
+  const [openPaths, setOpenPaths] = useState<string[]>([]);
   /**
-   * Open notes with nothing on disk behind them yet: the scratch note, and
-   * any made with "New Note" that have not been saved. Autosave steps over
-   * these - they are kept in storage instead, the way the scratch note always
-   * has been - and a save makes one of them real rather than asking `write_file`
-   * to write over a file that was never created.
+   * Open notes with nothing on disk behind them yet (such as an explicit
+   * scratch note created before opening a folder).
    */
-  const [draftPaths, setDraftPaths] = useState<ReadonlySet<string>>(() => new Set([UNTITLED_FILE]));
+  const [draftPaths, setDraftPaths] = useState<ReadonlySet<string>>(() => new Set());
   /** The note in the split beside the main pane, if there is one. It has no tab. */
   const [sideFile, setSideFile] = useState<string | null>(null);
   const [folderData, setFolderData] = useState<FileEntry[]>([]);
@@ -193,8 +191,8 @@ export function useFileOperations({
     rewrite: rewriteDocuments,
   } = useDocuments({
     preferences,
-    initialPath: UNTITLED_FILE,
-    initialContent: firstDraftContent,
+    initialPath: "",
+    initialContent: "",
     vault: rootPath ?? "",
     openPaths,
   });
@@ -207,7 +205,7 @@ export function useFileOperations({
   const openPathsRef = useRef(openPaths);
   const draftPathsRef = useRef(draftPaths);
   /** Open paths in most-recently-viewed order, so ctrl+tab can flip back. */
-  const recentRef = useRef<string[]>([UNTITLED_FILE]);
+  const recentRef = useRef<string[]>([]);
   /** Tabs closed this session, most recent last, for reopening. */
   const closedRef = useRef<ClosedTab[]>([]);
   const folderDataRef = useRef(folderData);
@@ -357,14 +355,14 @@ export function useFileOperations({
     writeScratch(drafts);
   }, [isDocumentOpen, readDocument, markSaved]);
 
-  /** Puts the editor back on the scratch document, text and all. */
-  const resetToScratch = useCallback(() => {
+  /** Clears the active note and tab list back to an empty workspace. */
+  const clearOpenNote = useCallback(() => {
     keepDrafts();
-    forgetDocuments((path) => path === UNTITLED_FILE);
-    recentRef.current = [UNTITLED_FILE];
-    setOpenPaths([UNTITLED_FILE]);
-    setCurrentFile(UNTITLED_FILE);
-    openDocument(UNTITLED_FILE, readScratch()[UNTITLED_FILE] ?? "");
+    forgetDocuments((path) => path === "");
+    recentRef.current = [];
+    setOpenPaths([]);
+    setCurrentFile("");
+    openDocument("", "", undefined, true);
   }, [keepDrafts, forgetDocuments, openDocument]);
 
   /**
@@ -389,7 +387,7 @@ export function useFileOperations({
   const leavePlace = useCallback(() => {
     if (retracing.current) return;
     const path = currentFileRef.current;
-    if (draftPathsRef.current.has(path)) return;
+    if (!path || draftPathsRef.current.has(path)) return;
     trail.current = leave(trail.current, { path, caret: caretOf(path) ?? 0 });
   }, [caretOf]);
 
@@ -421,12 +419,19 @@ export function useFileOperations({
       const mine = ++restoring.current;
       const overtaken = () => mine !== restoring.current;
 
+      // Without an explicit target file (e.g. launching Kertas or opening a
+      // vault from the picker), start cleanly with no note open in Column 3.
+      if (!focus) {
+        sessionReady.current = true;
+        return;
+      }
+
       // A window opened for one note has that note and nothing else: the
       // vault's tabs belong to the window they were left in.
       const session = alone ? EMPTY_SESSION : readSession(folder.path);
       // A note asked for by name - from a terminal - goes in front of whatever
       // was open, and joins the tabs if it was not one of them.
-      const wanted = focus && !session.open.includes(focus) ? [...session.open, focus] : session.open;
+      const wanted = !session.open.includes(focus) ? [...session.open, focus] : session.open;
 
       let restored = false;
       try {
@@ -478,28 +483,11 @@ export function useFileOperations({
       // Another folder was opened while this one was being read: the tabs on
       // screen are that one's business now, and so is saying they are ready.
       if (overtaken()) return;
-      if (!restored) resetToScratch();
-
-      // Notes made with "New Note" in this vault, kept from a run - or a
-      // visit to another vault - that ended before they were saved. Not real
-      // tabs `tabsToRestore` could have known about, so they are added rather
-      // than asked for.
-      if (!alone) {
-        const ownDrafts = Object.keys(readScratch()).filter(
-          (path) => path !== UNTITLED_FILE && isWithin(path, folder.path)
-        );
-        if (ownDrafts.length > 0) {
-          setDraftPaths((paths) => new Set([...paths, ...ownDrafts]));
-          setOpenPaths((paths) => {
-            const extra = ownDrafts.filter((path) => !paths.includes(path));
-            return extra.length > 0 ? [...paths, ...extra] : paths;
-          });
-        }
-      }
+      if (!restored) clearOpenNote();
 
       sessionReady.current = true;
     },
-    [openDocument, resetToScratch, offerRecovered]
+    [openDocument, clearOpenNote, offerRecovered]
   );
 
   /** Switches the app over to a folder that has already been read. */
@@ -536,7 +524,7 @@ export function useFileOperations({
       forgetDocuments(() => true);
       setSideFile(null);
       setMissing(new Set());
-      resetToScratch();
+      clearOpenNote();
       // The tabs closed in the vault being left are no tabs of this one, and
       // nor are the places its notes were left at.
       closedRef.current = [];
@@ -550,7 +538,7 @@ export function useFileOperations({
 
       onFolderOpened?.(folder.path);
     },
-    [keepDrafts, forgetDocuments, resetToScratch, restoreSession, onFolderOpened]
+    [keepDrafts, forgetDocuments, clearOpenNote, restoreSession, onFolderOpened]
   );
 
   // What is open, kept for next time. Drafts are left out: none of them are a
@@ -681,6 +669,7 @@ export function useFileOperations({
   const save = useCallback(async () => {
     try {
       const path = currentFileRef.current;
+      if (!path) return;
 
       if (!draftPathsRef.current.has(path)) {
         // Direct save if we already have a real file path
@@ -840,7 +829,7 @@ export function useFileOperations({
   // itself, through `saveAgain`, or that note would sit unsaved until quit.
   const [autosave, setAutosave] = useState({ round: 0, delay: AUTOSAVE_DELAY });
   useEffect(() => {
-    if (dirtyPaths.size === 0) return;
+    if (!autoSave || dirtyPaths.size === 0) return;
 
     const timer = setTimeout(() => {
       saveAgain.current = null;
@@ -854,7 +843,17 @@ export function useFileOperations({
       });
     }, autosave.delay);
     return () => clearTimeout(timer);
-  }, [dirtyPaths, flush, autosave]);
+  }, [autoSave, dirtyPaths, flush, autosave]);
+
+  // Also flush pending dirty edits immediately when leaving the app window.
+  useEffect(() => {
+    if (!autoSave) return;
+    const onBlur = () => {
+      if (dirtyPathsRef.current.size > 0) void flush();
+    };
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, [autoSave, flush]);
 
   /**
    * A note has changed underneath the app - a sync client, a git checkout, a
@@ -1101,7 +1100,7 @@ export function useFileOperations({
         // still holds `path` underneath, park `path` quietly so `openSideDocument`
         // can mount it in the split without conflict.
         if (path === showingDocument()) {
-          openDocument(UNTITLED_FILE, readScratch()[UNTITLED_FILE] ?? "", undefined, true);
+          openDocument("", "", undefined, true);
         }
 
         const firstRead = !isDocumentOpen(path);
@@ -1288,7 +1287,7 @@ export function useFileOperations({
         closedRef.current = rememberClosed(closedRef.current, { path, index });
 
       if (remaining.length === 0) {
-        resetToScratch();
+        clearOpenNote();
         return;
       }
 
@@ -1297,7 +1296,7 @@ export function useFileOperations({
         void selectFile(remaining[index] ?? remaining[remaining.length - 1]);
       }
     },
-    [resetToScratch, selectFile]
+    [clearOpenNote, selectFile]
   );
 
   /**
@@ -1321,7 +1320,7 @@ export function useFileOperations({
       recentRef.current = recentRef.current.filter((path) => !going.has(path));
 
       if (remaining.length === 0) {
-        resetToScratch();
+        clearOpenNote();
         return;
       }
 
@@ -1332,7 +1331,7 @@ export function useFileOperations({
         void selectFile(next);
       }
     },
-    [resetToScratch, selectFile]
+    [clearOpenNote, selectFile]
   );
 
   /**
@@ -1381,7 +1380,7 @@ export function useFileOperations({
 
         const remaining = paths.filter((p) => p !== path);
         if (remaining.length === 0) {
-          resetToScratch();
+          clearOpenNote();
         } else {
           // The editor moves on first, and is waited for: the document must
           // not be forgotten while it is still the one on screen.
@@ -1405,7 +1404,7 @@ export function useFileOperations({
       showingSideDocument,
       showingDocument,
       closeSideDocument,
-      resetToScratch,
+      clearOpenNote,
       selectFile,
       forgetDocuments,
       clearConflict,
@@ -1522,18 +1521,22 @@ export function useFileOperations({
   );
 
   /**
-   * Makes a new, untitled note beside the one that is open - or at the top of
-   * the vault when nothing from it is - under the first "Untitled" name that
-   * is free, and opens it. Nothing is written to disk yet: like the scratch
-   * note, it is a draft, kept in storage rather than in the vault, until it
-   * is saved - so pressing this over and over leaves nothing behind but tabs.
-   * With no folder open there is nowhere to make one, and the scratch note is
-   * what there is to write in.
+   * Makes a new untitled note inside the active folder (immediately backed by a
+   * real `.md` file on disk so edits auto-save cleanly), or opens the scratch
+   * pad when no folder is open yet.
    */
   const createNote = useCallback(
-    (folder?: string | null) => {
+    async (folder?: string | null) => {
       const root = rootPathRef.current;
-      if (!root) return;
+      if (!root) {
+        leavePlace();
+        setDraftPaths((paths) => new Set(paths).add(UNTITLED_FILE));
+        openDocument(UNTITLED_FILE, readScratch()[UNTITLED_FILE] ?? "");
+        setOpenPaths((paths) => (paths.includes(UNTITLED_FILE) ? paths : [...paths, UNTITLED_FILE]));
+        setCurrentFile(UNTITLED_FILE);
+        recentRef.current = [UNTITLED_FILE, ...recentRef.current.filter((p) => p !== UNTITLED_FILE)];
+        return;
+      }
 
       // The folder selected in the sidebar, when there is one - a folder just
       // made there is where the next note goes - and otherwise beside the note.
@@ -1541,13 +1544,10 @@ export function useFileOperations({
       const parent =
         folder && isWithin(folder, root)
           ? folder
-          : !draftPathsRef.current.has(here) && isWithin(here, root)
+          : here && !draftPathsRef.current.has(here) && isWithin(here, root)
             ? directoryOf(here) || root
             : root;
 
-      // The names the index and the tree know of in that folder, and the drafts
-      // already open or kept there - none of those three is sure to be
-      // complete on its own.
       const taken = new Set<string>();
       for (const path of fileIndexRef.current.paths) {
         if (directoryOf(path) === parent) taken.add(fileNameOf(path));
@@ -1558,17 +1558,20 @@ export function useFileOperations({
       for (const path of draftPathsRef.current) {
         if (directoryOf(path) === parent) taken.add(fileNameOf(path));
       }
-      for (const path of Object.keys(readScratch())) {
-        if (directoryOf(path) === parent) taken.add(fileNameOf(path));
+
+      const name = untitledName(taken);
+      const path = joinPath(parent, name);
+      try {
+        await invoke("create_file", { parentPath: parent, name });
+      } catch (error) {
+        report(`Couldn't create "${name}"`, error);
+        return;
       }
 
-      const path = joinPath(parent, untitledName(taken));
-
       leavePlace();
-      setDraftPaths((paths) => new Set(paths).add(path));
-      // Ready for its title, with the caret after the `# `.
+      setFolderData((tree) => addEntry(tree, root, { name, path, isDirectory: false }));
       openDocument(path, TITLE_PROMPT, TITLE_PROMPT.length);
-      setOpenPaths((paths) => [...paths, path]);
+      setOpenPaths((paths) => (paths.includes(path) ? paths : [...paths, path]));
       setCurrentFile(path);
       recentRef.current = [path, ...recentRef.current.filter((p) => p !== path)];
     },
@@ -1801,7 +1804,7 @@ export function useFileOperations({
       trail.current = forgetPlaces(trail.current, (place) => isWithin(place, path));
 
       if (remaining.length === 0) {
-        resetToScratch();
+        clearOpenNote();
         return;
       }
 
@@ -1814,7 +1817,7 @@ export function useFileOperations({
       // autosaved the blank over the real file.
       if (isWithin(currentFileRef.current, path)) void selectFile(remaining[0]);
     },
-    [forgetDocuments, resetToScratch, selectFile]
+    [forgetDocuments, clearOpenNote, selectFile]
   );
 
   return {
