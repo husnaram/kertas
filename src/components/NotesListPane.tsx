@@ -1,4 +1,4 @@
-import { memo, Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { memo, Ref, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
   ArrowUpDown,
   CircleSlash,
@@ -18,8 +18,6 @@ import {
 import { cn } from "cn";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
-import { ContentHit, previewHighlight } from "@/lib/contentSearch";
-import MatchedText from "./MatchedText";
 import { useContentSearch } from "@/hooks/useContentSearch";
 import { endDrag, setDraggedEntry } from "@/lib/dragSource";
 import { copyText } from "@/lib/clipboard";
@@ -36,7 +34,6 @@ import {
 } from "@/lib/noteScope";
 import { openerFor } from "@/lib/openers";
 import { revealLabel } from "@/lib/platform";
-import { fullDate, timeAgo } from "@/lib/relativeTime";
 import { report } from "@/lib/notices";
 import { TagIndex } from "@/lib/tagIndex";
 import { FileEntry } from "@/lib/types";
@@ -138,13 +135,7 @@ function NotesListPane({
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; item: ListEntryItem } | null>(null);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ListEntryItem | "empty-trash" | null>(null);
-  const [now, setNow] = useState(() => Date.now());
   const searchRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
 
   useImperativeHandle(ref, () => ({
     focusSearch: () => {
@@ -160,19 +151,12 @@ function NotesListPane({
 
   const { hits: contentHits, error: searchError } = useContentSearch(query, !!rootPath, regex);
 
-  const hitsByPath = useMemo(() => {
-    const map = new Map<string, ContentHit>();
-    for (const hit of contentHits) {
-      if (!map.has(hit.path)) map.set(hit.path, hit);
-    }
-    return map;
-  }, [contentHits]);
-
   const matchedContentPaths = useMemo(() => {
     if (!query.trim()) return null;
-    if (regex) return new Set(hitsByPath.keys());
-    return hitsByPath.size > 0 ? new Set(hitsByPath.keys()) : null;
-  }, [query, regex, hitsByPath]);
+    const paths = new Set(contentHits.map((hit) => hit.path));
+    if (regex) return paths;
+    return paths.size > 0 ? paths : null;
+  }, [query, regex, contentHits]);
 
   const taggedPaths = useMemo(() => new Set(tagsIndex.byNote.keys()), [tagsIndex]);
 
@@ -571,7 +555,6 @@ function NotesListPane({
           items.map((item) => {
             const active = item.path === currentFile;
             const dirty = dirtyPaths.has(item.path);
-            const hit = query.trim() ? hitsByPath.get(item.path) : undefined;
             const isRenaming = renamingPath === item.path;
 
             return (
@@ -594,13 +577,13 @@ function NotesListPane({
                   setContextMenu({ x: e.clientX, y: e.clientY, item });
                 }}
                 className={cn(
-                  "group relative flex cursor-pointer flex-col gap-1 border-b border-l-[3px] border-b-[var(--sn-border)] px-3 py-2.5 transition-colors compact:py-2",
+                  "group relative flex cursor-pointer items-center border-b border-l-[3px] border-b-[var(--sn-border)] px-3 py-2.5 transition-colors compact:py-2",
                   active
                     ? "border-l-[var(--nuza-accent)] bg-[var(--sn-contrast-bg)] text-white"
                     : "border-l-transparent text-zinc-200 hover:bg-[var(--sn-contrast-bg)]/55"
                 )}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                   {item.kind === "attachment" && <FileIcon name={item.name} />}
                   {item.kind === "note" && item.pinned && (
                     <button
@@ -630,7 +613,10 @@ function NotesListPane({
                       />
                     </div>
                   ) : (
-                    <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold leading-snug">
+                    <span
+                      title={item.title}
+                      className="min-w-0 flex-1 truncate text-[13.5px] font-semibold leading-snug"
+                    >
                       {item.title}
                     </span>
                   )}
@@ -667,31 +653,7 @@ function NotesListPane({
                       <Pin size={11} />
                     </button>
                   )}
-                  {item.modified && (
-                    <span
-                      title={fullDate(item.modified)}
-                      className="shrink-0 text-[11px] tabular-nums text-zinc-500"
-                    >
-                      {timeAgo(item.modified, now)}
-                    </span>
-                  )}
                 </div>
-
-                {(hit?.preview || item.snippet) && (
-                  <p className="line-clamp-2 text-[12px] leading-relaxed text-zinc-400">
-                    {hit ? (
-                      <MatchedText name={hit.preview} highlight={previewHighlight(hit)} />
-                    ) : (
-                      item.snippet
-                    )}
-                  </p>
-                )}
-
-                {scope.kind !== "folder" && item.folderLabel && (
-                  <span className="inline-flex w-fit max-w-full items-center gap-1 truncate rounded bg-[var(--sn-pill-bg)] px-1.5 py-0.5 text-[11px] text-zinc-400">
-                    {item.folderLabel}
-                  </span>
-                )}
               </div>
             );
           })
