@@ -2726,3 +2726,25 @@ fn store_note_uses_per_path_write_lock_for_parallel_saves() {
     let final_text = contents(&note);
     assert!(final_text == "first write" || final_text == "second write");
 }
+
+#[test]
+fn display_path_maps_canonical_paths_onto_display_root() {
+    use crate::state::display_path;
+
+    let display_root = tempfile::tempdir().unwrap();
+    let resolved_root = tempfile::tempdir().unwrap();
+    let canonical = resolved_root.path().canonicalize().unwrap();
+
+    let vault = Vault::default();
+    *locked(&vault.root) = Some(canonical.clone());
+    vault.index.reset(display_root.path(), &canonical);
+
+    let inside = canonical.join("sub").join("note.md");
+    assert_eq!(
+        display_path(&vault, &inside),
+        display_root.path().join("sub").join("note.md")
+    );
+
+    let outside = Path::new("unrelated/file.md");
+    assert_eq!(display_path(&vault, outside), outside);
+}

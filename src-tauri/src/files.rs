@@ -1,7 +1,7 @@
 use crate::search::note_changes;
 use crate::state::{
-    changed_since_read, files_present, follow_move, locked, remember, vault_of, within_vault,
-    within_vault_to_create, within_vault_to_write, Vault, CHANGED_ON_DISK,
+    changed_since_read, display_path, files_present, follow_move, locked, remember, vault_of,
+    within_vault, within_vault_to_create, within_vault_to_write, Vault, CHANGED_ON_DISK,
 };
 use crate::tasks::{off_thread, wait_for_picker};
 use std::fs;
@@ -85,7 +85,9 @@ pub(crate) async fn rename_entry(
         follow_move(&vault, &old, &new_path);
         crate::tags::follow_tag_move(&vault, &old, &new_path);
         note_changes(&window, &[&old, &new_path]);
-        let moved_to = new_path.to_string_lossy().into_owned();
+        let moved_to = display_path(&vault, &new_path)
+            .to_string_lossy()
+            .into_owned();
         // Edits kept for it, or for anything inside it, go where it went.
         crate::recovery::follow_move(window.app_handle(), &path, &moved_to);
         Ok(moved_to)
@@ -113,7 +115,9 @@ pub(crate) async fn move_entry(
         follow_move(&vault, &old, &new_path);
         crate::tags::follow_tag_move(&vault, &old, &new_path);
         note_changes(&window, &[&old, &new_path]);
-        let moved_to = new_path.to_string_lossy().into_owned();
+        let moved_to = display_path(&vault, &new_path)
+            .to_string_lossy()
+            .into_owned();
         // Edits kept for it, or for anything inside it, go where it went.
         crate::recovery::follow_move(window.app_handle(), &path, &moved_to);
         Ok(moved_to)
@@ -211,7 +215,7 @@ fn prune_empty_trash_parents(mut dir: Option<&Path>, trash: &Path) {
     }
 }
 
-fn collect_trash_files(dir: &Path, out: &mut Vec<crate::tree::FileEntry>) {
+fn collect_trash_files(vault: &Vault, dir: &Path, out: &mut Vec<crate::tree::FileEntry>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -221,12 +225,12 @@ fn collect_trash_files(dir: &Path, out: &mut Vec<crate::tree::FileEntry>) {
             continue;
         };
         if meta.is_dir() {
-            collect_trash_files(&path, out);
+            collect_trash_files(vault, &path, out);
         } else if meta.is_file() {
             let name = entry.file_name().to_string_lossy().into_owned();
             out.push(crate::tree::FileEntry {
                 name,
-                path: path.to_string_lossy().into_owned(),
+                path: display_path(vault, &path).to_string_lossy().into_owned(),
                 is_directory: false,
                 children: None,
                 modified: crate::tree::epoch_millis(meta.modified()),
@@ -287,7 +291,7 @@ pub(crate) async fn list_trash(
             return Ok(Vec::new());
         }
         let mut items = Vec::new();
-        collect_trash_files(&trash, &mut items);
+        collect_trash_files(&vault, &trash, &mut items);
         Ok(items)
     })
     .await
@@ -320,7 +324,7 @@ pub(crate) async fn restore_entry(
         follow_move(&vault, &p, &dest);
         crate::tags::follow_tag_move(&vault, &p, &dest);
         note_changes(&window, &[&p, &dest]);
-        Ok(dest.to_string_lossy().into_owned())
+        Ok(display_path(&vault, &dest).to_string_lossy().into_owned())
     })
     .await
 }
@@ -768,7 +772,7 @@ pub(crate) async fn duplicate_entry(
         let copy = duplicate_file(&source)?;
         crate::tags::copy_note_tags(&vault, &source, &copy);
         note_changes(&window, &[&copy]);
-        Ok(copy.to_string_lossy().into_owned())
+        Ok(display_path(&vault, &copy).to_string_lossy().into_owned())
     })
     .await
 }
@@ -793,7 +797,7 @@ pub(crate) async fn copy_entry(
         let copy = copy_file_into(&source, &target)?;
         crate::tags::copy_note_tags(&vault, &source, &copy);
         note_changes(&window, &[&copy]);
-        Ok(copy.to_string_lossy().into_owned())
+        Ok(display_path(&vault, &copy).to_string_lossy().into_owned())
     })
     .await
 }

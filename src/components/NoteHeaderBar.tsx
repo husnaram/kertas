@@ -4,6 +4,7 @@ import { fileNameOf, relativePath } from "@/lib/media";
 import { isVaultAttachment } from "@/lib/noteScope";
 import { normalizeTagName } from "@/lib/noteTags";
 import { nameProblem } from "@/lib/entryName";
+import { report } from "@/lib/notices";
 import type { TagEntry } from "@/lib/tagIndex";
 import type { FileEntry } from "@/lib/types";
 import { UNTITLED_FILE } from "@/hooks/useFileOperations";
@@ -168,7 +169,11 @@ export default function NoteHeaderBar({
     if (!trimmed || trimmed === displayTitle || !isVaultFile || !onRenameNote) return;
     const targetName = /\.md$/i.test(rawName) && !/\.md$/i.test(trimmed) ? `${trimmed}.md` : trimmed;
     if (nameProblem(targetName)) return;
-    await onRenameNote(targetName);
+    try {
+      await onRenameNote(targetName);
+    } catch (error) {
+      report(`Couldn't rename "${rawName}"`, error);
+    }
   };
 
   const showDropdown = focused && suggestions.length > 0 && (query.trim().length > 0 || allTags.length > 0);

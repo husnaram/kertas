@@ -87,6 +87,24 @@ describe("session store", () => {
     storage.setItem(KEY, JSON.stringify({ "/a": { open: ["/a/1.md", 7, ""], current: "/gone.md" } }));
     expect(readSession("/a")).toEqual({ open: ["/a/1.md"], current: "/a/1.md" });
   });
+
+  test("strips stale Windows verbatim prefixes and deduplicates matching open tabs", () => {
+    storage.setItem(
+      KEY,
+      JSON.stringify({
+        "C:\\vault": {
+          open: ["\\\\?\\C:\\vault\\a.md", "C:\\vault\\a.md", "C:\\vault\\b.md"],
+          current: "\\\\?\\C:\\vault\\a.md",
+          carets: { "\\\\?\\C:\\vault\\a.md": 42 },
+        },
+      })
+    );
+    expect(readSession("C:\\vault")).toEqual({
+      open: ["C:\\vault\\a.md", "C:\\vault\\b.md"],
+      current: "C:\\vault\\a.md",
+      carets: { "C:\\vault\\a.md": 42 },
+    });
+  });
 });
 
 describe("tabsToRestore", () => {

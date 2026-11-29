@@ -1,18 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
+import { stripExtendedPrefix } from "./path";
 
 /** The folder a note's images and attachments are filed under. */
 export const MEDIA_FOLDER = "attachments";
-
-/** Strips Windows verbatim `\\?\` / `\\?\UNC\` prefixes so drive paths compare normally. */
-function stripExtendedPrefix(path: string) {
-  if (/^[\\/]{2}\?[\\/]UNC[\\/]/i.test(path)) {
-    return `//${path.slice(8)}`;
-  }
-  if (/^[\\/]{2}\?[\\/]/.test(path)) {
-    return path.slice(4);
-  }
-  return path;
-}
 
 /** Splits a path on either separator, so Windows and POSIX paths both work. */
 function segments(path: string) {

@@ -43,3 +43,14 @@ export function rewritePath(path: string, from: string, to: string) {
   const rest = path.slice(withoutTrailingSeparator(from).length);
   return withoutTrailingSeparator(to) + rest;
 }
+
+/** Strips Windows verbatim `\\?\` / `\\?\UNC\` prefixes so drive paths compare cleanly. */
+export function stripExtendedPrefix(path: string) {
+  if (/^[\\/]{2}\?[\\/]UNC[\\/]/i.test(path)) {
+    return `//${path.slice(8)}`;
+  }
+  if (/^[\\/]{2}\?[\\/]/.test(path)) {
+    return path.slice(4);
+  }
+  return path;
+}

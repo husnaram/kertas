@@ -1,5 +1,5 @@
 use crate::files::{copy_file_into, create_unused, preferred_directory, safe_file_name};
-use crate::state::{vault_of, within_vault, within_vault_to_write, Windows};
+use crate::state::{display_path, vault_of, within_vault, within_vault_to_write, Windows};
 use crate::tasks::{off_thread, wait_for_picker};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -210,7 +210,6 @@ pub(crate) async fn write_media(
 
     off_thread(move || {
         let vault = vault_of(&window);
-        let root = crate::state::locked(&vault.root).clone();
 
         let directory = preferred_directory(Path::new(&directory));
         let directory = within_vault_to_write(&vault, &directory)?;
@@ -224,16 +223,7 @@ pub(crate) async fn write_media(
         std::io::Write::write_all(&mut file, &bytes).map_err(|e| e.to_string())?;
         crate::search::note_changes(&window, &[&path]);
 
-        let shown = vault.index.display_root();
-        let display = match root {
-            Some(ref r) if !shown.as_os_str().is_empty() => path
-                .strip_prefix(r)
-                .map(|rel| shown.join(rel))
-                .unwrap_or_else(|_| path.clone()),
-            _ => path.clone(),
-        };
-
-        Ok(display.to_string_lossy().into_owned())
+        Ok(display_path(&vault, &path).to_string_lossy().into_owned())
     })
     .await
 }
@@ -278,21 +268,11 @@ pub(crate) async fn pick_and_attach_images(
 
     off_thread(move || {
         let vault = vault_of(&window);
-        let root = crate::state::locked(&vault.root)
-            .clone()
-            .ok_or_else(|| "Open a folder first".to_string())?;
 
         let attachments_dir = preferred_directory(Path::new(&directory));
         let attachments_dir = within_vault_to_write(&vault, &attachments_dir)?;
         fs::create_dir_all(&attachments_dir).map_err(|e| e.to_string())?;
         let attachments_dir = within_vault(&vault, &attachments_dir)?;
-
-        let shown = vault.index.display_root();
-        let shown_root = if shown.as_os_str().is_empty() {
-            root.clone()
-        } else {
-            shown
-        };
 
         let mut written_paths = Vec::new();
         let mut display_paths = Vec::new();
@@ -309,12 +289,11 @@ pub(crate) async fn pick_and_attach_images(
                 copied
             };
 
-            let display = if let Ok(rel) = final_path.strip_prefix(&root) {
-                shown_root.join(rel)
-            } else {
-                final_path
-            };
-            display_paths.push(display.to_string_lossy().into_owned());
+            display_paths.push(
+                display_path(&vault, &final_path)
+                    .to_string_lossy()
+                    .into_owned(),
+            );
         }
 
         if !written_paths.is_empty() {

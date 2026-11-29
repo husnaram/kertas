@@ -1,6 +1,6 @@
 use crate::launch::FILE_CHANGED_EVENT;
 use crate::search::announce_files;
-use crate::state::{changed_since_read, locked, vault_of};
+use crate::state::{changed_since_read, display_path, locked, vault_of};
 use notify::{RecursiveMode, Watcher};
 use std::path::Path;
 use tauri::Emitter;
@@ -53,7 +53,7 @@ pub(crate) fn watch_vault<R: tauri::Runtime>(
                 let _ = handle.emit_to(
                     handle.label(),
                     FILE_CHANGED_EVENT,
-                    path.to_string_lossy().into_owned(),
+                    display_path(&vault, &path).to_string_lossy().into_owned(),
                 );
             }
         }

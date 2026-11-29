@@ -1,3 +1,5 @@
+import { stripExtendedPrefix } from "./path";
+
 /**
  * The notes that were open when the app was last closed, per vault.
  *
@@ -66,15 +68,32 @@ function parseSessions(raw: string | null): Sessions {
       const { open, current, carets } = (value ?? {}) as Partial<Session>;
       if (!Array.isArray(open)) continue;
 
-      const paths = open.filter((path): path is string => typeof path === "string" && !!path);
+      const rawPaths = open.filter((path): path is string => typeof path === "string" && !!path);
+      const seen = new Set<string>();
+      const paths: string[] = [];
+      for (const path of rawPaths) {
+        const clean = stripExtendedPrefix(path);
+        if (!seen.has(clean)) {
+          seen.add(clean);
+          paths.push(clean);
+        }
+      }
       if (paths.length === 0) continue;
+
+      const cleanCurrent = typeof current === "string" ? stripExtendedPrefix(current) : "";
+      const cleanCarets =
+        carets && typeof carets === "object" && !Array.isArray(carets)
+          ? Object.fromEntries(
+              Object.entries(carets as Record<string, unknown>).map(([k, v]) => [stripExtendedPrefix(k), v])
+            )
+          : carets;
 
       sessions[vault] = {
         open: paths,
-        current: typeof current === "string" && paths.includes(current) ? current : paths[0],
+        current: cleanCurrent && paths.includes(cleanCurrent) ? cleanCurrent : paths[0],
       };
 
-      const kept = caretsFor(paths, carets);
+      const kept = caretsFor(paths, cleanCarets);
       if (Object.keys(kept).length > 0) sessions[vault].carets = kept;
     }
     return sessions;

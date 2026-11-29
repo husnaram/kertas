@@ -152,6 +152,24 @@ pub(crate) fn locked<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Maps a resolved path inside `vault` back onto the folder's user-facing
+/// `display_root`, avoiding Windows `\\?\` verbatim prefixes in paths sent to
+/// the frontend.
+pub(crate) fn display_path(vault: &Vault, path: &Path) -> PathBuf {
+    let shown = vault.index.display_root();
+    if shown.as_os_str().is_empty() {
+        return path.to_path_buf();
+    }
+    let root = locked(&vault.root).clone();
+    match root {
+        Some(ref r) => path
+            .strip_prefix(r)
+            .map(|rel| shown.join(rel))
+            .unwrap_or_else(|_| path.to_path_buf()),
+        None => path.to_path_buf(),
+    }
+}
+
 /// `resolved` itself, if it is somewhere the app is allowed to be.
 pub(crate) fn allow(vault: &Vault, resolved: PathBuf) -> Result<PathBuf, String> {
     let inside = match locked(&vault.root).as_ref() {
