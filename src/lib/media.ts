@@ -91,7 +91,7 @@ export function isImage(type: string) {
   return type.startsWith("image/");
 }
 
-const IMAGE_SUFFIXES = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "ico"]);
+const IMAGE_SUFFIXES = new Set(["png", "jpg", "jpeg", "jfif", "gif", "webp", "avif", "svg", "bmp", "ico"]);
 
 /** Whether a path names an image, judged by its extension - a file on disk
  * arrives without the media type a dropped or pasted one carries. */

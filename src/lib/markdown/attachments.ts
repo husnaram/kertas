@@ -1,5 +1,5 @@
-import { Facet } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { Extension, Facet, StateEffect, StateField } from "@codemirror/state";
+import { Decoration, DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import {
   MEDIA_FOLDER,
   announceAttachment,
@@ -15,6 +15,44 @@ import {
 import { draggedEntry, setDraggedEntry } from "../dragSource";
 import { noteDirectory } from "./sources";
 import { report } from "../notices";
+
+const setDropCaret = StateEffect.define<number | null>();
+
+class DropCaretWidget extends WidgetType {
+  toDOM() {
+    const caret = document.createElement("span");
+    caret.className = "cm-drop-caret";
+    caret.setAttribute("aria-hidden", "true");
+    return caret;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
+const dropCaretWidget = new DropCaretWidget();
+
+const dropCaretField = StateField.define<{ pos: number | null; decos: DecorationSet }>({
+  create() {
+    return { pos: null, decos: Decoration.none };
+  },
+  update(value, tr) {
+    let nextPos = value.pos !== null ? tr.changes.mapPos(value.pos) : null;
+    for (const effect of tr.effects) {
+      if (effect.is(setDropCaret)) {
+        nextPos = effect.value;
+      }
+    }
+    if (nextPos === value.pos && !tr.docChanged) return value;
+    const decos =
+      nextPos === null
+        ? Decoration.none
+        : Decoration.set([Decoration.widget({ widget: dropCaretWidget, side: -1 }).range(nextPos)]);
+    return { pos: nextPos, decos };
+  },
+  provide: (field) => EditorView.decorations.from(field, (state) => state.decos),
+});
 
 /**
  * The open folder. Attachments are filed in a `media` directory here rather
@@ -87,9 +125,19 @@ function insertLink(view: EditorView, at: number, markdown: string) {
   return at + insert.length;
 }
 
-/** Where in the document a drop landed. */
+/** Where in the document a drop landed (or hovers). */
 function dropPosition(view: EditorView, event: DragEvent) {
-  return view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.from;
+  const exact = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
+  if (exact !== null) return exact;
+  const rect = view.contentDOM.getBoundingClientRect();
+  return event.clientY >= rect.bottom ? view.state.doc.length : view.state.selection.main.from;
+}
+
+function clearDropVisuals(view: EditorView) {
+  dropZone(view).classList.remove(DRAGGING_CLASS);
+  if (view.state.field(dropCaretField, false)?.pos !== null) {
+    view.dispatch({ effects: setDropCaret.of(null) });
+  }
 }
 
 /**
@@ -104,11 +152,12 @@ function linkDraggedEntry(view: EditorView, event: DragEvent) {
   const directory = view.state.facet(noteDirectory) || view.state.facet(vaultDirectory);
   if (!directory) return false;
 
+  const targetPos = dropPosition(view, event);
   event.preventDefault();
   setDraggedEntry(null);
-  dropZone(view).classList.remove(DRAGGING_CLASS);
+  clearDropVisuals(view);
 
-  insertLink(view, dropPosition(view, event), linkFor(entry.path, directory, isImagePath(entry.path)));
+  insertLink(view, targetPos, linkFor(entry.path, directory, isImagePath(entry.path)));
   view.focus();
   return true;
 }
@@ -133,7 +182,8 @@ async function attach(view: EditorView, files: File[], at: number) {
       const saved = await writeMedia(directory, nameFor(file), file);
       announceAttachment(saved);
 
-      position = insertLink(view, position, linkFor(saved, note || base, isImage(file.type)));
+      const asImage = isImage(file.type) || isImagePath(saved);
+      position = insertLink(view, position, linkFor(saved, note || base, asImage));
     } catch (error) {
       report("Couldn't add that file to the vault", error);
     }
@@ -147,7 +197,7 @@ async function attach(view: EditorView, files: File[], at: number) {
  * hands over the same kind of object a drop does, so both routes end up filing
  * the bytes the same way; the only difference is where the link goes.
  */
-export const attachments = EditorView.domEventHandlers({
+const attachmentEventHandlers = EditorView.domEventHandlers({
   paste(event, view) {
     const files = filesFrom(event.clipboardData);
     // Copying text out of a rich app can carry an image of it along too, so
@@ -161,12 +211,13 @@ export const attachments = EditorView.domEventHandlers({
 
   drop(event, view) {
     const files = filesFrom(event.dataTransfer);
-    dropZone(view).classList.remove(DRAGGING_CLASS);
+    const targetPos = dropPosition(view, event);
+    clearDropVisuals(view);
 
     if (!files.length) return linkDraggedEntry(view, event);
 
     event.preventDefault();
-    void attach(view, files, dropPosition(view, event));
+    void attach(view, files, targetPos);
     return true;
   },
 
@@ -178,6 +229,15 @@ export const attachments = EditorView.domEventHandlers({
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = external ? "copy" : "link";
     dropZone(view).classList.add(DRAGGING_CLASS);
+
+    const pos = dropPosition(view, event);
+    const current = view.state.field(dropCaretField, false)?.pos;
+    if (pos !== current) {
+      view.dispatch({
+        selection: { anchor: pos },
+        effects: setDropCaret.of(pos),
+      });
+    }
     return false;
   },
 
@@ -185,7 +245,9 @@ export const attachments = EditorView.domEventHandlers({
     // Moving between elements inside the editor fires this too; only a pointer
     // that has actually left the editor should put the outline away.
     if (dropZone(view).contains(event.relatedTarget as Node | null)) return false;
-    dropZone(view).classList.remove(DRAGGING_CLASS);
+    clearDropVisuals(view);
     return false;
   },
 });
+
+export const attachments: Extension = [dropCaretField, attachmentEventHandlers];

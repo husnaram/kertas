@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listenHere } from "@/lib/windowEvents";
 
 /** How long the open note has to settle before the vault is read. */
 const REFRESH_DELAY = 300;
+const INDEX_CHANGED_EVENT = "index-changed";
 
 /**
  * What a backend command finds when it reads every note in the vault - the
@@ -30,6 +32,17 @@ export function useVaultScan<T>(
 ) {
   const notes = useMemo(() => notePaths.join("\n"), [notePaths]);
   const [found, setFound] = useState<T[]>([]);
+  const [indexTick, setIndexTick] = useState(0);
+
+  useEffect(() => {
+    if (!enabled || !root) return;
+    const listening = listenHere(INDEX_CHANGED_EVENT, () => {
+      setIndexTick((tick) => tick + 1);
+    });
+    return () => {
+      void listening.then((unlisten) => unlisten());
+    };
+  }, [enabled, root]);
 
   useEffect(() => {
     if (!enabled || !root) {
@@ -50,7 +63,7 @@ export function useVaultScan<T>(
       current = false;
       clearTimeout(timer);
     };
-  }, [command, path, root, notes, enabled, revision]);
+  }, [command, path, root, notes, enabled, revision, indexTick]);
 
   return { found, notes };
 }

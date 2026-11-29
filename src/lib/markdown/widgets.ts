@@ -8,7 +8,7 @@ import { DEFAULT_EDITOR_FONT_SIZE } from "../fonts";
 import { clampImageWidth, withImageWidth } from "./imageSize";
 import { parseSafeSvg, renderHtml } from "./sanitize";
 import { showLightbox } from "./lightbox";
-import { safeExternalHref } from "./sources";
+import { safeExternalHref, vaultImageBlobUrl } from "./sources";
 import { showPopupMenu } from "./popupMenu";
 import {
   TableModel,
@@ -306,13 +306,20 @@ export class ImageWidget extends WidgetType {
     readonly src: string,
     readonly alt: string,
     /** How wide to draw it, in pixels, when the note says. */
-    readonly width: number | null = null
+    readonly width: number | null = null,
+    /** Local filesystem path used as a `blob:` fallback if the custom URI fails. */
+    readonly localPath: string | null = null
   ) {
     super();
   }
 
   eq(other: ImageWidget) {
-    return other.src === this.src && other.alt === this.alt && other.width === this.width;
+    return (
+      other.src === this.src &&
+      other.alt === this.alt &&
+      other.width === this.width &&
+      other.localPath === this.localPath
+    );
   }
 
   toDOM(view: EditorView) {
@@ -321,7 +328,7 @@ export class ImageWidget extends WidgetType {
 
     // Nothing to load: said straight away, rather than left to an `<img>`
     // with no source, which never reports that it failed.
-    if (!this.src) {
+    if (!this.src && !this.localPath) {
       wrapper.classList.add("cm-md-image-loaded", "cm-md-image-broken");
       wrapper.textContent = this.alt || "image not found";
       return wrapper;
@@ -340,11 +347,32 @@ export class ImageWidget extends WidgetType {
     const reveal = () => wrapper.classList.add("cm-md-image-loaded");
     image.addEventListener("load", reveal);
 
-    image.addEventListener("error", () => {
+    let retriedBlob = false;
+    const fail = () => {
       reveal();
       wrapper.classList.add("cm-md-image-broken");
       wrapper.textContent = this.alt || "image not found";
+    };
+
+    image.addEventListener("error", () => {
+      if (!retriedBlob && this.localPath) {
+        retriedBlob = true;
+        void vaultImageBlobUrl(this.localPath).then((blobUrl) => {
+          if (blobUrl) image.src = blobUrl;
+          else fail();
+        });
+        return;
+      }
+      fail();
     });
+
+    if (!this.src && this.localPath) {
+      retriedBlob = true;
+      void vaultImageBlobUrl(this.localPath).then((blobUrl) => {
+        if (blobUrl) image.src = blobUrl;
+        else fail();
+      });
+    }
 
     wrapper.appendChild(image);
     wrapper.appendChild(this.resizeHandle(view, wrapper, image));
@@ -434,13 +462,14 @@ export class ImageWidget extends WidgetType {
 export class LinkThumbnailWidget extends WidgetType {
   constructor(
     readonly src: string,
-    readonly alt: string
+    readonly alt: string,
+    readonly localPath: string | null = null
   ) {
     super();
   }
 
   eq(other: LinkThumbnailWidget) {
-    return other.src === this.src && other.alt === this.alt;
+    return other.src === this.src && other.alt === this.alt && other.localPath === this.localPath;
   }
 
   toDOM() {
@@ -455,14 +484,24 @@ export class LinkThumbnailWidget extends WidgetType {
 
     const reveal = () => wrapper.classList.add("cm-md-link-thumb-loaded");
     image.addEventListener("load", reveal);
-    // A picture that is not there is not worth a hole in the line.
-    image.addEventListener("error", () => wrapper.remove());
+    let retriedBlob = false;
+    image.addEventListener("error", () => {
+      if (!retriedBlob && this.localPath) {
+        retriedBlob = true;
+        void vaultImageBlobUrl(this.localPath).then((blobUrl) => {
+          if (blobUrl) image.src = blobUrl;
+          else wrapper.remove();
+        });
+        return;
+      }
+      wrapper.remove();
+    });
     if (image.complete) reveal();
 
     wrapper.appendChild(image);
     wrapper.addEventListener("click", (event) => {
       event.preventDefault();
-      showLightbox(this.src, this.alt);
+      showLightbox(image.src || this.src, this.alt);
     });
     return wrapper;
   }

@@ -1,5 +1,5 @@
 import { Facet } from "@codemirror/state";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
 /**
  * Directory of the note being edited, used to resolve relative image paths.
@@ -84,7 +84,65 @@ export function autolinkHref(text: string) {
   return safeExternalHref(trimmed) ?? (EMAIL.test(trimmed) ? `mailto:${trimmed}` : null);
 }
 
-const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i;
+const IMAGE_EXTENSION = /\.(png|jpe?g|jfif|gif|webp|avif|bmp|svg|ico)$/i;
+
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  jfif: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  svg: "image/svg+xml",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+};
+
+const blobImageCache = new Map<string, Promise<string | null>>();
+
+/**
+ * Resolves a local markdown image target to an absolute filesystem path,
+ * or returns null for web URLs, data URIs, or invalid targets.
+ */
+export function resolveLocalImagePath(url: string, directory: string): string | null {
+  const trimmed = url.trim().replace(/^<|>$/g, "");
+  if (!trimmed || WEB_URL.test(trimmed) || DATA_IMAGE.test(trimmed) || HAS_SCHEME.test(trimmed)) {
+    return null;
+  }
+  if (!directory) return null;
+
+  let decoded = trimmed;
+  try {
+    decoded = decodeURI(trimmed);
+  } catch {
+    // Keep verbatim when '%' is literal.
+  }
+  return resolveRelativePath(directory, decoded);
+}
+
+/**
+ * Loads a vault image over Tauri IPC (`read_file_bytes`) into a cached `blob:`
+ * URL so images render reliably even if the custom URI scheme fails.
+ */
+export function vaultImageBlobUrl(filePath: string): Promise<string | null> {
+  let pending = blobImageCache.get(filePath);
+  if (!pending) {
+    pending = invoke<ArrayBuffer>("read_file_bytes", { path: filePath })
+      .then((buffer) => {
+        const dot = filePath.lastIndexOf(".");
+        const ext = dot >= 0 ? filePath.slice(dot + 1).toLowerCase() : "";
+        const type = IMAGE_MIME_BY_EXT[ext] ?? "";
+        return URL.createObjectURL(new Blob([buffer], type ? { type } : undefined));
+      })
+      .catch(() => {
+        blobImageCache.delete(filePath);
+        return null;
+      });
+    blobImageCache.set(filePath, pending);
+  }
+  return pending;
+}
 
 /**
  * Whether a link's target is an image in the vault - a path, not a web
@@ -103,20 +161,14 @@ export function isLocalImageTarget(url: string) {
  * another scheme is refused.
  */
 export function resolveImageSource(url: string, directory: string) {
-  const trimmed = url.trim();
+  const trimmed = url.trim().replace(/^<|>$/g, "");
   if (!trimmed) return null;
   if (WEB_URL.test(trimmed) || DATA_IMAGE.test(trimmed)) return trimmed;
   if (HAS_SCHEME.test(trimmed)) return null;
-  if (!directory) return null;
+  const resolved = resolveLocalImagePath(trimmed, directory);
+  if (!resolved) return null;
 
-  let decoded = trimmed;
-  try {
-    decoded = decodeURI(trimmed);
-  } catch {
-    // A path with a stray `%` is not valid percent-encoding; use it verbatim.
-  }
-
-  return convertFileSrc(resolveRelativePath(directory, decoded), MEDIA_PROTOCOL);
+  return convertFileSrc(resolved, MEDIA_PROTOCOL);
 }
 
 /** The directory part of a file path, for either separator style. */

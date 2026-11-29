@@ -10,14 +10,21 @@ import { MathSyntax } from "../src/lib/markdown/math";
 import { WikiEmbed, WikiLink } from "../src/lib/markdown/wikiLinks";
 import { scanProse } from "../src/lib/markdown/spellScan";
 import { createSpeller, editDistance, matchCase, tokens } from "../src/lib/spelling";
+import { SPELL_LANGUAGES } from "../src/lib/spellDictionaries";
 
 function dictionary(name: string) {
   const dir = `${import.meta.dir}/../node_modules/${name}`;
   return [readFileSync(`${dir}/index.aff`, "utf8"), readFileSync(`${dir}/index.dic`, "utf8")] as const;
 }
 
+function bundledDictionary(locale: string) {
+  const dir = `${import.meta.dir}/../src/lib/dictionaries/${locale}`;
+  return [readFileSync(`${dir}/index.aff`, "utf8"), readFileSync(`${dir}/index.dic`, "utf8")] as const;
+}
+
 const us = createSpeller(...dictionary("dictionary-en"));
 const gb = createSpeller(...dictionary("dictionary-en-gb"));
+const id = createSpeller(...bundledDictionary("id-ID"));
 
 /** The words of `text` that `speller` underlines, as written. */
 function wrong(text: string, speller = us) {
@@ -236,5 +243,22 @@ describe("scanProse", () => {
     expect(scan(doc, 4)).toEqual({ words: [], held: true });
     expect(scan(doc, 5)).toEqual({ words: ["wrds"], held: false });
     expect(scan(doc)).toEqual({ words: ["wrds"], held: false });
+  });
+});
+
+describe("Bahasa Indonesia spellcheck dictionary", () => {
+  test("exposes id-ID in SPELL_LANGUAGES", () => {
+    expect(SPELL_LANGUAGES).toContainEqual({ id: "id-ID", label: "Bahasa Indonesia" });
+  });
+
+  test("accepts standard Indonesian words, affixes, and hyphenated reduplications", () => {
+    const sentence =
+      "Saya sedang menulis catatan harian tentang pengaturan rumah-rumah dan makanan sehari-hari.";
+    expect(wrong(sentence, id)).toEqual([]);
+  });
+
+  test("flags Indonesian misspellings and suggests valid corrections", () => {
+    expect(wrong("Tolong perbaiki cattaan ini sekarang.", id)).toEqual(["cattaan"]);
+    expect(id.suggest("cattaan")).toContain("catatan");
   });
 });

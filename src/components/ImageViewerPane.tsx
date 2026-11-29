@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Copy, ExternalLink, Columns2, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { encodeLinkTarget, fileNameOf, relativePath } from "@/lib/media";
-import { mediaSource } from "@/lib/markdown/sources";
+import { mediaSource, vaultImageBlobUrl } from "@/lib/markdown/sources";
 import { copyText } from "@/lib/clipboard";
 import { report } from "@/lib/notices";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -35,10 +35,11 @@ function ImageViewerBody({
 }: ImageViewerPaneProps) {
   const [zoom, setZoom] = useState<number | "fit">("fit");
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null);
+  const [src, setSrc] = useState<string>(() => mediaSource(path));
+  const [blobTried, setBlobTried] = useState(false);
   const [failed, setFailed] = useState(false);
 
   const name = fileNameOf(path);
-  const src = mediaSource(path);
 
   function stepZoom(delta: number) {
     setZoom((prev) => {
@@ -142,7 +143,17 @@ function ImageViewerBody({
                 h: event.currentTarget.naturalHeight,
               })
             }
-            onError={() => setFailed(true)}
+            onError={() => {
+              if (!blobTried) {
+                setBlobTried(true);
+                void vaultImageBlobUrl(path).then((blobUrl) => {
+                  if (blobUrl) setSrc(blobUrl);
+                  else setFailed(true);
+                });
+              } else {
+                setFailed(true);
+              }
+            }}
             style={
               zoom === "fit"
                 ? undefined

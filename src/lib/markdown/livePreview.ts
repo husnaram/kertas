@@ -18,6 +18,7 @@ import {
   mediaSource,
   noteDirectory,
   resolveImageSource,
+  resolveLocalImagePath,
   autolinkHref,
   safeExternalHref,
 } from "./sources";
@@ -566,7 +567,7 @@ function decorateNode(node: SyntaxNodeRef, build: Build): boolean | undefined {
     const file = resolveEmbed(target, files, root, directory);
     out.push(
       Decoration.replace({
-        widget: new ImageWidget(file ? mediaSource(file) : "", alt ?? target, width),
+        widget: new ImageWidget(file ? mediaSource(file) : "", alt ?? target, width, file),
       }).range(from, to)
     );
     return false;
@@ -628,7 +629,10 @@ function decorateNode(node: SyntaxNodeRef, build: Build): boolean | undefined {
     if (source) {
       const [open, close] = [...node.node.getChildren("LinkMark")];
       const label = open && close ? doc.sliceString(open.to, close.from) : "";
-      out.push(Decoration.widget({ widget: new LinkThumbnailWidget(source, label), side: 1 }).range(to));
+      const localPath = resolveLocalImagePath(target, directory);
+      out.push(
+        Decoration.widget({ widget: new LinkThumbnailWidget(source, label, localPath), side: 1 }).range(to)
+      );
     }
     return;
   }
@@ -636,13 +640,15 @@ function decorateNode(node: SyntaxNodeRef, build: Build): boolean | undefined {
   if (name === "Image") {
     if (isBeingEdited(state, from, to)) return;
     const urlNode = findChild(node.node, "URL");
-    const source = urlNode && resolveImageSource(doc.sliceString(urlNode.from, urlNode.to), directory);
+    const rawTarget = urlNode ? doc.sliceString(urlNode.from, urlNode.to) : "";
+    const source = urlNode && resolveImageSource(rawTarget, directory);
     if (!source) return;
+    const localPath = resolveLocalImagePath(rawTarget, directory);
     // `![a dog|300](dog.png)`: the width rides on the end of the alt text.
     const sized = readAltSize(imageAltText(doc, node.node));
     out.push(
       Decoration.replace({
-        widget: new ImageWidget(source, sized.alt, sized.width),
+        widget: new ImageWidget(source, sized.alt, sized.width, localPath),
       }).range(from, to)
     );
     return false;

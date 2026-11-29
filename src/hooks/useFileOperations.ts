@@ -1928,6 +1928,7 @@ export function useFileOperations({
     createFile,
     createNote,
     createFolder,
+    readDocument,
     renameEntry,
     duplicateEntry,
     copyEntry,

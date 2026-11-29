@@ -308,32 +308,35 @@ export function removeTagFromMarkdown(text: string, targetTag: string): string {
 }
 
 /**
- * Merges the open active note's instantaneous in-memory tags into the scanned
- * `TagIndex`, so Column 1 (`Tags` / `Untagged`) updates immediately on edit.
+ * Merges live in-memory tags for one or more open/dirty notes into the scanned
+ * `TagIndex`, keeping all other vault notes' tags intact.
  */
-export function mergeActiveNoteTags(
+export function mergeNoteTagsMap(
   index: TagIndex,
-  notePath: string,
-  liveTags: readonly string[] | null
+  overrides: ReadonlyMap<string, readonly string[]>
 ): TagIndex {
-  if (!notePath || liveTags === null) return index;
+  if (overrides.size === 0) return index;
 
   const byNote = new Map<string, string[]>(index.byNote);
-  const oldNoteTags = byNote.get(notePath) ?? [];
-  const nextNoteTags = [...liveTags];
+  let changed = false;
 
-  const unchanged =
-    oldNoteTags.length === nextNoteTags.length &&
-    oldNoteTags.every((t, i) => t.toLowerCase() === nextNoteTags[i].toLowerCase());
-  if (unchanged) return index;
+  for (const [notePath, liveTags] of overrides) {
+    const oldNoteTags = byNote.get(notePath) ?? [];
+    const same =
+      oldNoteTags.length === liveTags.length &&
+      oldNoteTags.every((t, i) => t.toLowerCase() === liveTags[i].toLowerCase());
+    if (!same) {
+      changed = true;
+      if (liveTags.length > 0) byNote.set(notePath, [...liveTags]);
+      else byNote.delete(notePath);
+    }
+  }
 
-  if (nextNoteTags.length > 0) byNote.set(notePath, nextNoteTags);
-  else byNote.delete(notePath);
+  if (!changed) return index;
 
-  // Rebuild `entries` cleanly from `index.tags` replacing `notePath`'s uses.
   const entries = new Map<string, TagEntry>();
   for (const entry of index.tags) {
-    const keptUses = entry.uses.filter((u) => u.from !== notePath);
+    const keptUses = entry.uses.filter((u) => !overrides.has(u.from));
     if (keptUses.length > 0) {
       entries.set(entry.name.toLowerCase(), {
         name: entry.name,
@@ -343,16 +346,18 @@ export function mergeActiveNoteTags(
     }
   }
 
-  for (const tag of nextNoteTags) {
-    const key = tag.toLowerCase();
-    let entry = entries.get(key);
-    const liveRef = { from: notePath, tag, line: 1, preview: "" };
-    if (!entry) {
-      entry = { name: tag, uses: [liveRef], notes: 1 };
-      entries.set(key, entry);
-    } else {
-      entry.uses.push(liveRef);
-      entry.notes = new Set(entry.uses.map((u) => u.from)).size;
+  for (const [notePath, liveTags] of overrides) {
+    for (const tag of liveTags) {
+      const key = tag.toLowerCase();
+      let entry = entries.get(key);
+      const liveRef = { from: notePath, tag, line: 1, preview: "" };
+      if (!entry) {
+        entry = { name: tag, uses: [liveRef], notes: 1 };
+        entries.set(key, entry);
+      } else {
+        entry.uses.push(liveRef);
+        entry.notes = new Set(entry.uses.map((u) => u.from)).size;
+      }
     }
   }
 
@@ -360,4 +365,17 @@ export function mergeActiveNoteTags(
     (a, b) => b.notes - a.notes || a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
   );
   return { tags, byNote };
+}
+
+/**
+ * Merges the open active note's instantaneous in-memory tags into the scanned
+ * `TagIndex`, so Column 1 (`Tags` / `Untagged`) updates immediately on edit.
+ */
+export function mergeActiveNoteTags(
+  index: TagIndex,
+  notePath: string,
+  liveTags: readonly string[] | null
+): TagIndex {
+  if (!notePath || liveTags === null) return index;
+  return mergeNoteTagsMap(index, new Map([[notePath, liveTags]]));
 }

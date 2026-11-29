@@ -50,12 +50,7 @@ import {
 import { useNotePreviews } from "./hooks/useNotePreviews";
 import { useTags } from "./hooks/useTags";
 import { isVaultAttachment, type NavScope } from "./lib/noteScope";
-import {
-  addTagToMarkdown,
-  mergeActiveNoteTags,
-  readDocumentTags,
-  removeTagFromMarkdown,
-} from "./lib/noteTags";
+import { addTagToMarkdown, mergeNoteTagsMap, readDocumentTags, removeTagFromMarkdown } from "./lib/noteTags";
 import { NOTE_PATTERN } from "./lib/fileIndex";
 import { openerFor } from "./lib/openers";
 import { joinPath } from "./lib/fileTree";
@@ -344,6 +339,7 @@ function App() {
     createFile,
     createNote,
     createFolder,
+    readDocument,
     renameEntry,
     duplicateEntry,
     copyEntry,
@@ -415,10 +411,18 @@ function App() {
     !!rootPath,
     tagScanRevision
   );
-  const tagsIndex = useMemo(
-    () => mergeActiveNoteTags(scannedTagsIndex, currentFile, activeNoteTags),
-    [scannedTagsIndex, currentFile, activeNoteTags]
-  );
+  const tagsIndex = useMemo(() => {
+    const overrides = new Map<string, readonly string[]>();
+    for (const dirtyPath of dirtyPaths) {
+      if (dirtyPath === currentFile || !dirtyPath.endsWith(".md")) continue;
+      const content = readDocument(dirtyPath);
+      if (content !== null) overrides.set(dirtyPath, readDocumentTags(content));
+    }
+    if (isEditorMain && currentFile && activeNoteTags !== null) {
+      overrides.set(currentFile, activeNoteTags);
+    }
+    return mergeNoteTagsMap(scannedTagsIndex, overrides);
+  }, [scannedTagsIndex, dirtyPaths, currentFile, isEditorMain, activeNoteTags, readDocument]);
   const untaggedCount = useMemo(
     () => fileIndex.notes.filter((path) => !tagsIndex.byNote.has(path)).length,
     [fileIndex.notes, tagsIndex]

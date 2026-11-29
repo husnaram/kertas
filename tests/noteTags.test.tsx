@@ -4,11 +4,15 @@ import NoteHeaderBar from "../src/components/NoteHeaderBar";
 import {
   addTagToMarkdown,
   mergeActiveNoteTags,
+  mergeNoteTagsMap,
   normalizeTagName,
   readDocumentTags,
   removeTagFromMarkdown,
 } from "../src/lib/noteTags";
 import { buildTagIndex } from "../src/lib/tagIndex";
+import { isImagePath } from "../src/lib/media";
+import { resolveLocalImagePath } from "../src/lib/markdown/sources";
+import { SPELL_LANGUAGES } from "../src/lib/spellDictionaries";
 
 const noop = () => {};
 
@@ -49,11 +53,27 @@ describe("noteTags markdown helpers", () => {
     expect(removeTagFromMarkdown("hello #gatot world", "gatot")).toBe("hello world");
   });
 
-  test("merges active note live tags into TagIndex", () => {
-    const base = buildTagIndex([{ from: "/vault/b.md", tag: "work", line: 1, preview: "" }]);
+  test("merges active note live tags into TagIndex without dropping other vault notes", () => {
+    const base = buildTagIndex([
+      { from: "/vault/b.md", tag: "work", line: 1, preview: "" },
+      { from: "/vault/c.md", tag: "finance", line: 1, preview: "" },
+    ]);
     const merged = mergeActiveNoteTags(base, "/vault/a.md", ["darling", "gatot"]);
     expect(merged.byNote.get("/vault/a.md")).toEqual(["darling", "gatot"]);
-    expect(merged.tags.map((t) => t.name)).toEqual(["darling", "gatot", "work"]);
+    expect(merged.tags.map((t) => t.name)).toEqual(["darling", "finance", "gatot", "work"]);
+
+    const whenSwitchingToUntagged = mergeNoteTagsMap(merged, new Map([["/vault/d.md", []]]));
+    expect(whenSwitchingToUntagged.tags.map((t) => t.name)).toEqual(["darling", "finance", "gatot", "work"]);
+  });
+
+  test("resolves local image paths and includes Bahasa Indonesia spell language", () => {
+    expect(isImagePath("/vault/attachments/pic.jfif")).toBe(true);
+    expect(resolveLocalImagePath("attachments/foto%201.png", "C:\\vault")).toBe(
+      "C:\\vault\\attachments\\foto 1.png"
+    );
+    expect(SPELL_LANGUAGES.some((lang) => lang.id === "id-ID" && lang.label === "Bahasa Indonesia")).toBe(
+      true
+    );
   });
 });
 

@@ -145,6 +145,7 @@ pub(crate) fn serve_media(
     let mut response = tauri::http::Response::builder()
         .status(status)
         .header(tauri::http::header::CONTENT_TYPE, mime)
+        .header(tauri::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         // Without this a video has no way to ask for part of a file, and the
         // webview will not offer a scrubber it cannot use.
         .header(tauri::http::header::ACCEPT_RANGES, "bytes")

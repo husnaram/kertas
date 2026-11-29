@@ -1,11 +1,12 @@
 import { createSpeller, Speller } from "./spelling";
 import { readUserWords } from "./userDictionary";
 
-export type SpellLanguage = "en-US" | "en-GB";
+export type SpellLanguage = "en-US" | "en-GB" | "id-ID";
 
 export const SPELL_LANGUAGES: { id: SpellLanguage; label: string }[] = [
   { id: "en-US", label: "English (US)" },
   { id: "en-GB", label: "English (UK)" },
+  { id: "id-ID", label: "Bahasa Indonesia" },
 ];
 
 export const DEFAULT_SPELL_LANGUAGE: SpellLanguage = "en-US";
@@ -28,6 +29,13 @@ const sources: Record<SpellLanguage, () => Promise<[string, string]>> = {
     const [aff, dic] = await Promise.all([
       import("../../node_modules/dictionary-en-gb/index.aff?raw"),
       import("../../node_modules/dictionary-en-gb/index.dic?raw"),
+    ]);
+    return [aff.default, dic.default];
+  },
+  "id-ID": async () => {
+    const [aff, dic] = await Promise.all([
+      import("./dictionaries/id-ID/index.aff?raw"),
+      import("./dictionaries/id-ID/index.dic?raw"),
     ]);
     return [aff.default, dic.default];
   },

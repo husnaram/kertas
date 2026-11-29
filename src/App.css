@@ -766,6 +766,18 @@ textarea,
   background-color: var(--nuza-accent-faint);
 }
 
+.cm-drop-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.2em;
+  vertical-align: text-bottom;
+  margin-left: -1px;
+  background-color: var(--nuza-accent);
+  border-radius: 1px;
+  box-shadow: 0 0 0 2px var(--nuza-accent-wash);
+  pointer-events: none;
+}
+
 .cm-drop-target,
 .cm-md-image img {
   transition:
