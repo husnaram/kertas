@@ -122,7 +122,7 @@ export default function ColorField({ label, value, onChange }: ColorFieldProps) 
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
         style={{ backgroundColor: value }}
-        className="h-6 w-8 shrink-0 cursor-pointer rounded border border-zinc-600 transition-colors hover:border-[var(--nuza-accent)]"
+        className="h-6 w-8 shrink-0 cursor-pointer rounded-[4px] border border-[var(--sn-border)] transition-colors hover:border-[var(--nuza-accent)]"
       />
       <input
         aria-label={`${label} hex value`}
@@ -134,14 +134,14 @@ export default function ColorField({ label, value, onChange }: ColorFieldProps) 
           if (event.key === "Enter") event.currentTarget.blur();
           if (event.key === "Escape") setText(value);
         }}
-        className="min-w-0 flex-1 rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 font-mono text-xs text-white outline-none focus-visible:border-[var(--nuza-accent)]"
+        className="sn-input min-w-0 flex-1 px-2 py-1 font-mono text-xs"
       />
 
       {open && (
         <div
           role="dialog"
           aria-label={`${label} picker`}
-          className="absolute right-0 top-full z-50 mt-2 w-52 rounded-lg border border-zinc-700 bg-zinc-900 p-3 shadow-xl"
+          className="sn-panel absolute right-0 top-full z-50 mt-2 w-52 p-3"
         >
           <div
             {...square}

@@ -66,7 +66,7 @@ export default function CommandLineSetting() {
               type="button"
               disabled={busy}
               onClick={() => void change("install_cli")}
-              className="cursor-pointer rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1 text-xs text-white transition-colors hover:border-[var(--nuza-accent)] disabled:cursor-default disabled:opacity-60"
+              className="sn-btn-primary text-xs px-3 py-1"
             >
               {status.state === "outdated" ? "Update" : "Install"}
             </button>
@@ -76,7 +76,7 @@ export default function CommandLineSetting() {
               type="button"
               disabled={busy}
               onClick={() => void change("uninstall_cli")}
-              className="cursor-pointer rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1 text-xs text-white transition-colors hover:border-[var(--nuza-accent)] disabled:cursor-default disabled:opacity-60"
+              className="sn-btn-secondary text-xs px-3 py-1"
             >
               Remove
             </button>

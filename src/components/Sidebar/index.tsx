@@ -729,23 +729,19 @@ function Sidebar({
             <button
               onClick={() => beginCreate("file")}
               title={headerTargetName ? `New Note in ${headerTargetName}` : "New Note"}
-              className="cursor-pointer rounded-md p-1 text-zinc-400 transition-colors hover:bg-[var(--sn-nav-selected)] hover:text-white"
+              className="sn-icon-btn p-1"
             >
               <FilePlus className="h-3.5 w-3.5" />
             </button>
             <button
               onClick={() => beginCreate("folder")}
               title={headerTargetName ? `New Folder in ${headerTargetName}` : "New Folder"}
-              className="cursor-pointer rounded-md p-1 text-zinc-400 transition-colors hover:bg-[var(--sn-nav-selected)] hover:text-white"
+              className="sn-icon-btn p-1"
             >
               <FolderPlus className="h-3.5 w-3.5" />
             </button>
             {view === "files" && (
-              <button
-                onClick={collapseAll}
-                title="Collapse Folders"
-                className="cursor-pointer rounded-md p-1 text-zinc-400 transition-colors hover:bg-[var(--sn-nav-selected)] hover:text-white"
-              >
+              <button onClick={collapseAll} title="Collapse Folders" className="sn-icon-btn p-1">
                 <ChevronsDownUp className="h-3.5 w-3.5" />
               </button>
             )}
@@ -855,14 +851,7 @@ function Sidebar({
         {!hasFolder ? (
           <div className="mt-2 flex flex-1 flex-col items-center justify-start gap-3 text-center">
             {onOpenFolder && (
-              <button
-                onClick={onOpenFolder}
-                className="cursor-pointer rounded-md px-3.5 py-1.5 text-xs font-medium transition hover:brightness-110"
-                style={{
-                  backgroundColor: "var(--nuza-accent)",
-                  color: "var(--sn-accent-contrast)",
-                }}
-              >
+              <button onClick={onOpenFolder} className="sn-btn-primary text-xs">
                 Open Folder
               </button>
             )}

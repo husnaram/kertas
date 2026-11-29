@@ -48,38 +48,36 @@ export default function ConfirmDeleteModal({ target, onConfirm, onCancel }: Conf
       <div
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "w-[360px] max-w-full rounded-lg border border-zinc-700 bg-[var(--nuza-bg)] p-5 shadow-xl",
+          "sn-panel w-[380px] max-w-full overflow-hidden",
           isClosing ? "animate-panel-out" : "animate-panel-in"
         )}
       >
-        <h2 className="text-sm font-semibold text-white">
-          {count > 1 ? `Delete ${count} items` : `Delete ${isDirectory ? "folder" : "file"}`}
-        </h2>
-        <p className="mt-2 text-sm text-zinc-400">
-          {count > 1 ? (
-            <>Are you sure you want to delete these {count} items?</>
-          ) : (
-            <>
-              Are you sure you want to delete <span className="text-zinc-200">"{name}"</span>?
-            </>
-          )}
-          {isDirectory &&
-            (count > 1 ? " Everything in the folders goes too." : " Everything in it goes too.")}{" "}
-          It moves to the {trashName()}, where you can get {count > 1 ? "them" : "it"} back.
-        </p>
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            onClick={onCancel}
-            className="cursor-pointer rounded-md px-3 py-1.5 text-sm text-zinc-300 transition-colors hover:bg-zinc-800"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={onConfirm}
-            className="cursor-pointer rounded-md bg-red-600 px-3 py-1.5 text-sm text-white transition-colors hover:bg-red-500"
-          >
-            Delete
-          </button>
+        <div className="border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-4 py-3">
+          <h2 className="text-sm font-semibold text-white">
+            {count > 1 ? `Delete ${count} items` : `Delete ${isDirectory ? "folder" : "file"}`}
+          </h2>
+        </div>
+        <div className="p-4">
+          <p className="text-sm text-zinc-400">
+            {count > 1 ? (
+              <>Are you sure you want to delete these {count} items?</>
+            ) : (
+              <>
+                Are you sure you want to delete <span className="font-medium text-white">"{name}"</span>?
+              </>
+            )}
+            {isDirectory &&
+              (count > 1 ? " Everything in the folders goes too." : " Everything in it goes too.")}{" "}
+            It moves to the {trashName()}, where you can get {count > 1 ? "them" : "it"} back.
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" onClick={onCancel} className="sn-btn-secondary">
+              Cancel
+            </button>
+            <button type="button" onClick={onConfirm} className="sn-btn-danger">
+              Delete
+            </button>
+          </div>
         </div>
       </div>
     </div>

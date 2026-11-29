@@ -22,21 +22,17 @@ function NoticeRow({ notice, onDismiss, hold }: NoticeRowProps) {
     <div
       role="status"
       className={cn(
-        "pointer-events-auto flex w-[320px] max-w-full items-start gap-3 rounded-lg border border-zinc-700 bg-[var(--nuza-bg)] px-3 py-2.5 shadow-xl",
+        "sn-panel pointer-events-auto flex w-[320px] max-w-full items-start gap-3 border-l-[3px] border-l-[var(--nuza-accent)] px-3.5 py-2.5",
         notice.leaving ? "animate-notice-out" : "animate-notice-in"
       )}
     >
       <div className="min-w-0 flex-1">
-        <p className="text-sm text-zinc-100">{notice.message}</p>
+        <p className="text-[13px] font-medium text-white">{notice.message}</p>
         {/* What the backend said, kept as its own line: it is the part that
             says which file, or that something is already there. */}
         {notice.reason && <p className="mt-0.5 text-xs break-words text-zinc-400">{notice.reason}</p>}
       </div>
-      <button
-        onClick={onDismiss}
-        aria-label="Dismiss"
-        className="mt-0.5 cursor-pointer rounded p-0.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-300"
-      >
+      <button onClick={onDismiss} aria-label="Dismiss" className="sn-icon-btn mt-0.5 p-1">
         <X className="h-3.5 w-3.5" />
       </button>
     </div>

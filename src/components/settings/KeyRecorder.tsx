@@ -50,20 +50,16 @@ export default function KeyRecorder({ binding, defaultBinding, onChange, onReset
         ref={buttonRef}
         onClick={() => setRecording(true)}
         className={cn(
-          "min-w-[92px] rounded-md border px-2.5 py-1 text-xs font-mono transition-colors cursor-pointer text-center",
+          "min-w-[92px] rounded-[4px] border px-2.5 py-1 text-xs font-mono transition-colors cursor-pointer text-center",
           recording
-            ? "border-primary/70 bg-primary/10 text-primary"
-            : "border-zinc-700 bg-zinc-800/60 text-gray-300 hover:border-zinc-600 hover:text-white"
+            ? "border-[var(--nuza-accent)] bg-[var(--nuza-accent-faint)] text-[var(--nuza-accent)]"
+            : "border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] text-zinc-200 hover:border-[var(--nuza-muted)] hover:text-white"
         )}
       >
         {recording ? "Press keys…" : formatBinding(binding) || "Unbound"}
       </button>
       {isCustom && (
-        <button
-          onClick={onReset}
-          title="Reset to default"
-          className="text-gray-500 hover:text-white transition-colors cursor-pointer p-1"
-        >
+        <button onClick={onReset} title="Reset to default" className="sn-icon-btn p-1">
           <RotateCcw size={12} />
         </button>
       )}

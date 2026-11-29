@@ -181,7 +181,7 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[var(--nuza-hairline)] px-3 text-xs text-zinc-400">
+      <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)]/40 px-3 text-xs text-zinc-400">
         {!compact && (
           <span className="truncate font-medium text-zinc-200" title={path}>
             {name}
@@ -194,7 +194,7 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
               disabled={currentPage <= 1}
               onClick={() => scrollToPage(currentPage - 1)}
               title="Previous page"
-              className="cursor-pointer rounded p-0.5 text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100 disabled:cursor-default disabled:opacity-35"
+              className="sn-icon-btn p-0.5"
             >
               <ChevronLeft size={13} />
             </button>
@@ -206,38 +206,28 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
               disabled={currentPage >= numPages}
               onClick={() => scrollToPage(currentPage + 1)}
               title="Next page"
-              className="cursor-pointer rounded p-0.5 text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100 disabled:cursor-default disabled:opacity-35"
+              className="sn-icon-btn p-0.5"
             >
               <ChevronRight size={13} />
             </button>
           </div>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => stepZoom(-0.15)}
-            title="Zoom out"
-            className="cursor-pointer rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800/70 hover:text-zinc-100"
-          >
+          <button type="button" onClick={() => stepZoom(-0.15)} title="Zoom out" className="sn-icon-btn p-1">
             <ZoomOut size={13} />
           </button>
           <span className="min-w-[3ch] text-center text-[11px] tabular-nums text-zinc-300">
             {Math.round(scale * 100)}%
           </span>
-          <button
-            type="button"
-            onClick={() => stepZoom(0.15)}
-            title="Zoom in"
-            className="cursor-pointer rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800/70 hover:text-zinc-100"
-          >
+          <button type="button" onClick={() => stepZoom(0.15)} title="Zoom in" className="sn-icon-btn p-1">
             <ZoomIn size={13} />
           </button>
-          <span className="mx-0.5 h-3.5 w-px bg-[var(--nuza-hairline)]" />
+          <span className="mx-0.5 h-3.5 w-px bg-[var(--sn-border)]" />
           <button
             type="button"
             onClick={copyMarkdownLink}
             title="Copy Markdown PDF link"
-            className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition-colors hover:bg-zinc-800/70 hover:text-zinc-100"
+            className="sn-icon-btn px-1.5 py-0.5 text-[11px]"
           >
             <Copy size={12} />
             <span className="hidden sm:inline">Copy Link</span>
@@ -247,7 +237,7 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
               type="button"
               onClick={() => onOpenToSide(path)}
               title="Open to the side"
-              className="cursor-pointer rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800/70 hover:text-zinc-100"
+              className="sn-icon-btn p-1"
             >
               <Columns2 size={13} />
             </button>
@@ -260,7 +250,7 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
               )
             }
             title="Open in OS PDF app"
-            className="cursor-pointer rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800/70 hover:text-zinc-100"
+            className="sn-icon-btn p-1"
           >
             <ExternalLink size={13} />
           </button>

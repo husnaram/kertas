@@ -71,7 +71,7 @@ function VimBarSettings({
         <div className="flex w-40 flex-col items-stretch gap-2">
           <select
             aria-label="Status bar colours"
-            className="cursor-pointer rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-white outline-none focus:border-[var(--nuza-accent)]"
+            className="sn-input cursor-pointer px-2 py-1 text-xs"
             value={preset}
             onChange={(event) => onChange({ ...style, preset: event.target.value })}
           >
@@ -131,7 +131,7 @@ export default function GeneralSettings({
   setZenDimming,
 }: GeneralSettingsProps) {
   return (
-    <div className="divide-y divide-zinc-800">
+    <div className="divide-y divide-[var(--sn-border)]">
       <SettingRow
         title="Auto Save"
         description="Automatically save notes to disk shortly after you stop typing"
@@ -168,7 +168,7 @@ export default function GeneralSettings({
       {spellCheck && (
         <SettingRow title="Spelling Language" description="Which spelling the dictionary follows">
           <select
-            className="cursor-pointer rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-white outline-none focus:border-[var(--nuza-accent)]"
+            className="sn-input cursor-pointer px-2 py-1 text-xs"
             value={spellLanguage}
             onChange={(event) => setSpellLanguage(event.target.value as SpellLanguage)}
           >

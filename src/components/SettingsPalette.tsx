@@ -128,11 +128,11 @@ function SettingsPalette({ isOpen, onClose, settings, commands = NO_COMMANDS }: 
         onClick={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}
         className={cn(
-          "flex w-[460px] max-w-full flex-col overflow-hidden nuza-palette rounded-xl border border-white/10 bg-[#262628]/65 shadow-2xl backdrop-blur-2xl",
+          "sn-panel nuza-palette flex w-[460px] max-w-full flex-col overflow-hidden",
           isClosing ? "animate-palette-out" : "animate-palette-in"
         )}
       >
-        <div className="flex shrink-0 items-center gap-2 px-3 py-2 leading-5">
+        <div className="flex shrink-0 items-center gap-2 bg-[var(--sn-contrast-bg)] px-3 py-2.5 leading-5">
           <Command className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
           <input
             autoFocus
@@ -148,7 +148,7 @@ function SettingsPalette({ isOpen, onClose, settings, commands = NO_COMMANDS }: 
         </div>
 
         {matches.length === 0 ? (
-          <p className="border-t border-white/5 px-3 py-4 text-center text-xs text-zinc-500">
+          <p className="border-t border-[var(--sn-border)] px-3 py-4 text-center text-xs text-zinc-500">
             Nothing matches.
           </p>
         ) : (
@@ -156,7 +156,7 @@ function SettingsPalette({ isOpen, onClose, settings, commands = NO_COMMANDS }: 
             ref={listRef}
             role="listbox"
             aria-label="Commands and settings"
-            className="max-h-[280px] min-h-0 overflow-y-auto border-t border-white/5 p-1"
+            className="max-h-[280px] min-h-0 overflow-y-auto border-t border-[var(--sn-border)] p-1.5"
           >
             {matches.map(({ setting, highlight }, index) => (
               // A row rather than a button: the switch inside is one already,
@@ -173,8 +173,8 @@ function SettingsPalette({ isOpen, onClose, settings, commands = NO_COMMANDS }: 
                 onClick={() => choose(setting)}
                 title={setting.description}
                 className={cn(
-                  "flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-[13px] leading-5 transition-colors",
-                  index === activeIndex ? "bg-white/8" : "hover:bg-white/5"
+                  "flex cursor-pointer items-center gap-3 rounded-[4px] px-2.5 py-1.5 text-[13px] leading-5 transition-colors",
+                  index === activeIndex ? "bg-[var(--sn-contrast-bg)]" : "hover:bg-[var(--sn-contrast-bg)]/60"
                 )}
               >
                 <span className="shrink-0 text-zinc-200">

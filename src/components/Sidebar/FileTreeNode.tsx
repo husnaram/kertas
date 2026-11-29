@@ -37,7 +37,7 @@ export function NewEntryRow({
         onSubmit={onSubmit}
         onCancel={onCancel}
         validate={newEntryProblem}
-        className="min-w-0 flex-1 rounded bg-zinc-900 px-1 py-0.5 text-sm text-white outline outline-1 outline-blue-500"
+        className="sn-input min-w-0 flex-1 px-1.5 py-0.5 text-[13px]"
       />
     </li>
   );
@@ -260,17 +260,17 @@ function FileTreeNode({ entry }: { entry: FileEntry }) {
               e.stopPropagation();
               openContextMenu(e, entry);
             }}
-            className={`flex cursor-pointer list-none items-center gap-1.5 rounded-md px-2 py-1.5 text-sm transition-colors compact:py-0.5 hover:bg-zinc-800/25 hover:text-white focus:outline-none focus:ring-1 focus:ring-inset focus:ring-zinc-500 [-webkit-user-drag:element] [&::-webkit-details-marker]:hidden ${
+            className={`flex cursor-pointer list-none items-center gap-1.5 rounded-[4px] px-2 py-1.5 text-[13px] transition-colors compact:py-0.5 hover:bg-[var(--sn-nav-selected)]/60 hover:text-white focus:outline-none focus:ring-1 focus:ring-inset focus:ring-[var(--nuza-accent)] [-webkit-user-drag:element] [&::-webkit-details-marker]:hidden ${
               isActiveFolder
-                ? "bg-white/10 text-zinc-100"
+                ? "bg-[var(--sn-nav-selected)] font-medium text-white shadow-2xs"
                 : isSelected || isPicked
-                  ? "bg-white/5 text-zinc-100 group-focus-within/tree:bg-white/10"
-                  : ""
-            } ${isDraggedOver ? "bg-zinc-700/50 outline outline-1 outline-zinc-500" : ""} ${isBeingDragged ? "opacity-40" : ""}`}
+                  ? "bg-[var(--sn-nav-selected)]/70 text-white"
+                  : "text-zinc-300"
+            } ${isDraggedOver ? "bg-[var(--sn-nav-selected)] outline outline-1 outline-[var(--nuza-accent)]" : ""} ${isBeingDragged ? "opacity-40" : ""}`}
           >
             <span
               data-folder-chevron
-              className="flex items-center justify-center rounded p-0.5 hover:bg-zinc-700/50"
+              className="flex items-center justify-center rounded p-0.5 hover:bg-[var(--sn-contrast-bg)]"
             >
               <ChevronRight className="cm-tree-chevron h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform" />
             </span>
@@ -283,7 +283,7 @@ function FileTreeNode({ entry }: { entry: FileEntry }) {
                 onSubmit={(value) => submitRename(entry.path, value)}
                 onCancel={cancelRename}
                 validate={nameProblem}
-                className="min-w-0 flex-1 rounded bg-zinc-900 px-1 py-0.5 text-sm text-white outline outline-1 outline-blue-500"
+                className="sn-input min-w-0 flex-1 px-1.5 py-0.5 text-[13px]"
               />
             ) : (
               <span className="truncate">{entry.name}</span>
@@ -292,7 +292,7 @@ function FileTreeNode({ entry }: { entry: FileEntry }) {
           </summary>
 
           {(showCreateRow || !visibleChildren || visibleChildren.length > 0 || reading === "failed") && (
-            <ul className="ml-5 cursor-pointer border-l border-zinc-700 pl-3">
+            <ul className="ml-5 cursor-pointer border-l border-[var(--sn-border)] pl-3">
               {showCreateRow && (
                 <NewEntryRow type={creating!} onSubmit={submitCreate} onCancel={cancelCreate} />
               )}
@@ -333,18 +333,13 @@ function FileTreeNode({ entry }: { entry: FileEntry }) {
           e.stopPropagation();
           openContextMenu(e, entry);
         }}
-        className={`flex w-full cursor-pointer items-center gap-1.5 rounded-md py-1.5 pl-7 pr-2 text-left text-sm transition-colors compact:py-0.5 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-zinc-500 [-webkit-user-drag:element] ${
+        className={`flex w-full cursor-pointer items-center gap-1.5 rounded-[4px] py-1.5 pl-7 pr-2 text-left text-[13px] transition-colors compact:py-0.5 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-[var(--nuza-accent)] [-webkit-user-drag:element] ${
           isPicked
-            ? "bg-white/10 text-zinc-100"
+            ? "bg-[var(--sn-nav-selected)] text-white"
             : isCurrent
-              ? // The note the editor is actually showing. It lifts when the
-                // panel has the keyboard and settles back when the editor takes
-                // it, which is the only thing either pane does to say which one
-                // is listening - no badge, no border, just the row you are on
-                // being easier to find while you are the one moving around it.
-                "bg-white/5 text-zinc-300 group-focus-within/tree:bg-white/15 group-focus-within/tree:text-white"
-              : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100"
-        } ${isDraggedOver ? "bg-zinc-700/50 outline outline-1 outline-zinc-500" : ""} ${isBeingDragged ? "opacity-40" : ""}`}
+              ? "bg-[var(--sn-nav-selected)]/70 text-zinc-200 group-focus-within/tree:bg-[var(--sn-nav-selected)] group-focus-within/tree:text-white"
+              : "text-zinc-400 hover:bg-[var(--sn-nav-selected)]/60 hover:text-white"
+        } ${isDraggedOver ? "bg-[var(--sn-nav-selected)] outline outline-1 outline-[var(--nuza-accent)]" : ""} ${isBeingDragged ? "opacity-40" : ""}`}
       >
         <FileIcon name={entry.name} />
         {isRenaming ? (
@@ -353,7 +348,7 @@ function FileTreeNode({ entry }: { entry: FileEntry }) {
             onSubmit={(value) => submitRename(entry.path, value)}
             onCancel={cancelRename}
             validate={nameProblem}
-            className="min-w-0 flex-1 rounded bg-zinc-900 px-1 py-0.5 text-sm text-white outline outline-1 outline-blue-500"
+            className="sn-input min-w-0 flex-1 px-1.5 py-0.5 text-[13px]"
           />
         ) : (
           <span

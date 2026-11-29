@@ -338,7 +338,7 @@ function NotesListPane({
                 data-tauri-drag-region="false"
                 onClick={onAttachImages}
                 title="Attach images into attachments/"
-                className="cursor-pointer rounded-md p-1.5 text-zinc-400 transition-colors hover:bg-[var(--sn-contrast-bg)] hover:text-white"
+                className="sn-icon-btn p-1.5"
               >
                 <ImagePlus size={14} />
               </button>
@@ -353,8 +353,8 @@ function NotesListPane({
               title="Sort Notes"
               aria-label="Sort notes"
               className={cn(
-                "cursor-pointer rounded-md p-1.5 transition-colors hover:bg-[var(--sn-contrast-bg)] hover:text-white",
-                sort === "modified" && !sortReversed ? "text-zinc-400" : "text-[var(--nuza-accent)]"
+                "sn-icon-btn p-1.5",
+                sort === "modified" && !sortReversed ? "" : "text-[var(--nuza-accent)]"
               )}
             >
               <ArrowUpDown size={14} />
@@ -528,7 +528,7 @@ function NotesListPane({
                         validate={nameProblem}
                         onSubmit={(name) => void submitRename(item.path, name)}
                         onCancel={() => setRenamingPath(null)}
-                        className="w-full rounded bg-[var(--nuza-bg)] px-1.5 py-0.5 text-xs text-white outline outline-1 outline-[var(--nuza-accent)]"
+                        className="sn-input w-full px-1.5 py-0.5 text-xs"
                       />
                     </div>
                   ) : (

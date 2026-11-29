@@ -122,7 +122,7 @@ export default function AppearanceSettings({
     });
 
   return (
-    <div className="divide-y divide-zinc-800">
+    <div className="divide-y divide-[var(--sn-border)]">
       <SettingRow
         title="Style Preset"
         description="Standard Notes-inspired palettes with matching sidebar contrast"
@@ -138,10 +138,10 @@ export default function AppearanceSettings({
                 key={preset.id}
                 type="button"
                 onClick={() => applyPreset(preset)}
-                className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors ${
+                className={`flex cursor-pointer items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-xs transition-colors ${
                   active
-                    ? "border-[var(--nuza-accent)] bg-[var(--sn-contrast-bg)] font-medium text-white"
-                    : "border-zinc-700 bg-zinc-800/70 text-zinc-300 hover:border-zinc-500 hover:text-white"
+                    ? "border-[var(--nuza-accent)] bg-[var(--sn-nav-selected)] font-semibold text-white shadow-2xs"
+                    : "border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] text-zinc-300 hover:border-[var(--nuza-muted)] hover:text-white"
                 }`}
               >
                 <span
@@ -227,10 +227,7 @@ export default function AppearanceSettings({
         title="Reset Colours"
         description="Put the accent, background, text and transparency back to how they started"
       >
-        <button
-          onClick={resetAppearance}
-          className="cursor-pointer rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1 text-xs text-white transition-colors hover:border-[var(--nuza-accent)]"
-        >
+        <button onClick={resetAppearance} className="sn-btn-secondary text-xs px-3 py-1">
           Reset
         </button>
       </SettingRow>
@@ -282,14 +279,14 @@ export default function AppearanceSettings({
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
             }}
-            className="w-full bg-zinc-800 border border-zinc-700 rounded-md pl-2 pr-16 py-1 text-xs text-white text-left outline-none focus-visible:border-[var(--nuza-accent)] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            className="sn-input w-full pl-2 pr-16 py-1 text-xs text-left [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
           {/* Native number-input spinner arrows render black on some platforms and are
               unreadable on this dark background, so we hide them (above) and drive the
               same clamp/step logic from our own grey buttons instead. */}
           <div className="pointer-events-none absolute inset-y-0 right-2 flex items-center gap-2">
             <span className="text-xs text-gray-500">px</span>
-            <div className="pointer-events-auto flex flex-col items-center gap-px border-l border-zinc-700 pl-2">
+            <div className="pointer-events-auto flex flex-col items-center gap-px border-l border-[var(--sn-border)] pl-2">
               <button
                 type="button"
                 aria-label="Increase font size"

@@ -41,13 +41,12 @@ export default function ViewSwitcher({ view, onChange }: ViewSwitcherProps) {
       <div
         role="tablist"
         aria-label="Sidebar view"
-        className="relative grid grid-cols-4 rounded-md bg-zinc-800/30 p-[3px]"
+        className="relative grid grid-cols-4 rounded-[4px] border border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] p-[2px]"
       >
         <span
           aria-hidden
-          // Set in from the box on every side, and only a shade lighter than
-          // it: enough to say which view is up, not enough to look at.
-          className="pointer-events-none absolute inset-y-[3px] left-[3px] w-[calc((100%-6px)/4)] rounded bg-zinc-700/30 transition-transform duration-200 ease-out motion-reduce:transition-none"
+          // Set in from the box on every side, and lifted subtly above the track.
+          className="pointer-events-none absolute inset-y-[2px] left-[2px] w-[calc((100%-4px)/4)] rounded-[3px] bg-[var(--sn-nav-selected)] shadow-2xs transition-transform duration-200 ease-out motion-reduce:transition-none"
           style={{ transform: `translateX(${index * 100}%)` }}
         />
         {VIEWS.map(({ id, label, title }) => {
@@ -60,8 +59,8 @@ export default function ViewSwitcher({ view, onChange }: ViewSwitcherProps) {
               aria-selected={selected}
               title={title}
               onClick={() => onChange(id)}
-              className={`relative cursor-pointer whitespace-nowrap rounded py-0.5 text-center text-[11px] leading-4 font-medium transition-colors duration-200 compact:py-px ${
-                selected ? "text-zinc-200" : "text-zinc-500 hover:text-zinc-300"
+              className={`relative cursor-pointer whitespace-nowrap rounded-[3px] py-0.5 text-center text-[11px] leading-4 font-medium transition-colors duration-200 compact:py-px ${
+                selected ? "text-white" : "text-zinc-500 hover:text-zinc-200"
               }`}
             >
               {label}

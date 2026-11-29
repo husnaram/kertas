@@ -153,40 +153,37 @@ export default function SettingsModal({
       <div
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "bg-[var(--nuza-bg)] border border-zinc-700 rounded-lg shadow-xl w-[640px] h-[520px] max-w-full max-h-full overflow-hidden flex flex-col",
+          "sn-panel w-[660px] h-[540px] max-w-full max-h-full overflow-hidden flex flex-col",
           isClosing ? "animate-panel-out" : "animate-panel-in"
         )}
       >
-        <div className="flex items-center justify-between p-4 border-b border-zinc-800 shrink-0">
-          <h2 className="text-lg font-semibold text-white">Settings</h2>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-white transition-colors cursor-pointer"
-          >
-            <X size={20} />
+        <div className="flex items-center justify-between border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-5 py-3.5 shrink-0">
+          <h2 className="text-[15px] font-semibold text-white">Settings</h2>
+          <button onClick={onClose} aria-label="Close settings" className="sn-icon-btn p-1">
+            <X size={18} />
           </button>
         </div>
 
         <div className="flex flex-col sm:flex-row flex-1 min-h-0">
-          <nav className="flex sm:flex-col gap-1 p-2 sm:w-40 sm:shrink-0 border-b sm:border-b-0 sm:border-r border-zinc-800 overflow-x-auto sm:overflow-x-visible">
+          <nav className="flex sm:flex-col gap-1 p-2 sm:w-44 sm:shrink-0 border-b sm:border-b-0 sm:border-r border-[var(--sn-border)] bg-[var(--sn-nav-bg)] overflow-x-auto sm:overflow-x-visible">
             {SECTIONS.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
                 onClick={() => setActiveSection(id)}
                 className={cn(
-                  "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors cursor-pointer whitespace-nowrap shrink-0",
+                  "flex items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0",
                   activeSection === id
-                    ? "bg-zinc-800 text-white"
-                    : "text-gray-400 hover:text-white hover:bg-zinc-800/50"
+                    ? "bg-[var(--sn-nav-selected)] font-medium text-white shadow-2xs"
+                    : "text-zinc-400 hover:bg-[var(--sn-nav-selected)]/60 hover:text-white"
                 )}
               >
-                <Icon size={14} />
+                <Icon size={14} className={activeSection === id ? "text-[var(--nuza-accent)]" : undefined} />
                 {label}
               </button>
             ))}
           </nav>
 
-          <div className="flex-1 min-w-0 overflow-y-auto p-4">
+          <div className="flex-1 min-w-0 overflow-y-auto px-5 py-3">
             {activeSection === "general" && (
               <GeneralSettings
                 autoSave={autoSave}

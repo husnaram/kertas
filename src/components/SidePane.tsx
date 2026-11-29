@@ -57,10 +57,10 @@ export default function SidePane({
   return (
     <section
       aria-label={`${name}, in the split`}
-      className="animate-fade-in flex min-w-0 flex-1 flex-col border-l border-[var(--nuza-hairline)] print:hidden"
+      className="animate-fade-in flex min-w-0 flex-1 flex-col border-l border-[var(--sn-border)] print:hidden"
     >
-      <header className="flex h-8 shrink-0 items-center gap-2 px-4 text-xs text-zinc-500">
-        <span className="truncate text-zinc-300" title={path}>
+      <header className="flex h-8 shrink-0 items-center gap-2 border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)]/30 px-4 text-xs text-zinc-500">
+        <span className="truncate font-medium text-zinc-200" title={path}>
           {name}
         </span>
         {isEditor && isDirty && (
@@ -74,7 +74,7 @@ export default function SidePane({
           onClick={onClose}
           aria-label={`Close ${name}`}
           title="Close the split"
-          className="ml-auto flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+          className="sn-icon-btn ml-auto h-6 w-6 shrink-0"
         >
           <X className="h-3.5 w-3.5" />
         </button>

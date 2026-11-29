@@ -83,7 +83,7 @@ function VaultSwitcher({
       {isMounted && (
         <div
           className={cn(
-            "absolute bottom-full left-2 right-2 z-50 overflow-hidden rounded-md border border-zinc-700 bg-[var(--nuza-bg)] shadow-xl",
+            "sn-panel absolute bottom-full left-2 right-2 z-50 overflow-hidden",
             // On the way out it stops taking clicks: a row that is fading
             // away should not still be pressable.
             isClosing ? "animate-vault-out pointer-events-none" : "animate-vault-in"
@@ -104,16 +104,16 @@ function VaultSwitcher({
                       setRenaming(null);
                     }}
                     onCancel={() => setRenaming(null)}
-                    className="w-full rounded bg-zinc-900 px-1.5 py-1 text-sm text-white outline outline-1 outline-blue-500"
+                    className="sn-input w-full px-1.5 py-1 text-sm"
                   />
                 ) : (
-                  <div className="flex items-center rounded transition-colors hover:bg-zinc-700/50">
+                  <div className="flex items-center rounded-[4px] transition-colors hover:bg-[var(--sn-contrast-bg)]">
                     <button
                       onClick={() => void select(vault.path)}
                       title={vault.path}
                       className={cn(
-                        "min-w-0 flex-1 cursor-pointer truncate px-1.5 py-1 text-left text-sm",
-                        vault.path === currentPath ? "text-[var(--nuza-accent)]" : "text-zinc-300"
+                        "min-w-0 flex-1 cursor-pointer truncate px-2 py-1 text-left text-[13px]",
+                        vault.path === currentPath ? "font-medium text-[var(--nuza-accent)]" : "text-zinc-300"
                       )}
                     >
                       {vault.name}
@@ -132,7 +132,7 @@ function VaultSwitcher({
                         setMissing(null);
                       }}
                       title="Remove from this list"
-                      className={cn(action, "mr-0.5 hover:text-red-400")}
+                      className={cn(action, "mr-0.5 hover:text-[#cc2128]")}
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -153,9 +153,9 @@ function VaultSwitcher({
               close();
               onOpenFolder?.();
             }}
-            className="flex w-full cursor-pointer items-center gap-2 border-t border-zinc-700 px-2.5 py-1.5 text-left text-sm text-zinc-400 transition-colors hover:bg-zinc-700/60 hover:text-white"
+            className="flex w-full cursor-pointer items-center gap-2 border-t border-[var(--sn-border)] px-2.5 py-1.5 text-left text-[13px] text-zinc-300 transition-colors hover:bg-[var(--sn-contrast-bg)] hover:text-white"
           >
-            <FolderOpen className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+            <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--nuza-accent)]" />
             Open folder...
           </button>
         </div>
@@ -165,15 +165,11 @@ function VaultSwitcher({
         onClick={() => (isOpen ? close() : setIsOpen(true))}
         title={currentPath ?? "Choose a vault"}
         aria-expanded={isOpen}
-        // Its own surface, so the vault reads as where you are rather than as
-        // one more list in the stack above it.
         className={cn(
-          "flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors compact:py-1.5",
-          // Barely there at rest - the tint of a surface, not a button - and a
-          // step up when it is pointed at or its menu is open.
+          "flex w-full cursor-pointer items-center gap-2 rounded-[4px] border border-[var(--sn-border)] px-2.5 py-1.5 text-left transition-colors compact:py-1",
           isOpen
-            ? "bg-[var(--nuza-surface-strong)]"
-            : "bg-[var(--nuza-surface)] hover:bg-[var(--nuza-surface-strong)]"
+            ? "bg-[var(--sn-nav-selected)] shadow-2xs"
+            : "bg-[var(--sn-nav-selected)]/65 hover:bg-[var(--sn-nav-selected)]"
         )}
       >
         <span className="min-w-0 flex-1 truncate text-xs font-semibold text-zinc-200">

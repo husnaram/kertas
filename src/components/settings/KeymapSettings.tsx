@@ -27,16 +27,13 @@ export default function KeymapSettings({
       <div className="flex items-center justify-between gap-3 mb-1">
         <p className="text-xs text-gray-500">Click a shortcut to record a new one. Esc cancels.</p>
         {hasCustomBindings && (
-          <button
-            onClick={resetAll}
-            className="text-xs text-gray-500 hover:text-white transition-colors cursor-pointer shrink-0"
-          >
+          <button onClick={resetAll} className="sn-btn-secondary text-xs px-2.5 py-1 shrink-0">
             Reset all
           </button>
         )}
       </div>
 
-      <div className="divide-y divide-zinc-800">
+      <div className="divide-y divide-[var(--sn-border)]">
         {KEYMAP_ACTIONS.map((action) => (
           <div key={action.id} className="flex items-center justify-between gap-4 py-2.5">
             <div className="min-w-0">

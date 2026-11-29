@@ -236,6 +236,163 @@ textarea,
 }
 
 /*
+ * Standard Notes StyleKit component primitives shared across Kertas: buttons,
+ * inputs, icon actions, and elevated panels automatically follow light/dark
+ * surface tokens (--sn-border, --sn-contrast-bg, --nuza-accent, --nuza-bg).
+ */
+@layer components {
+  .sn-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    background-color: var(--nuza-accent);
+    color: var(--sn-accent-contrast);
+    padding: 0.375rem 0.875rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    cursor: pointer;
+    transition:
+      filter 140ms ease,
+      opacity 140ms ease;
+  }
+
+  .sn-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
+
+  .sn-btn-primary:active:not(:disabled) {
+    filter: brightness(0.95);
+  }
+
+  .sn-btn-primary:focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 2px var(--nuza-bg),
+      0 0 0 4px var(--nuza-accent);
+  }
+
+  .sn-btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .sn-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    border-radius: 4px;
+    border: 1px solid var(--sn-border);
+    background-color: var(--sn-contrast-bg);
+    color: var(--nuza-fg);
+    padding: 0.375rem 0.875rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    cursor: pointer;
+    transition:
+      border-color 140ms ease,
+      filter 140ms ease,
+      color 140ms ease;
+  }
+
+  .sn-btn-secondary:hover:not(:disabled) {
+    border-color: var(--nuza-muted);
+    color: var(--color-white);
+  }
+
+  .sn-btn-secondary:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 1px var(--nuza-accent);
+  }
+
+  .sn-btn-secondary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .sn-btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    background-color: #cc2128;
+    color: #ffffff;
+    padding: 0.375rem 0.875rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    cursor: pointer;
+    transition: background-color 140ms ease;
+  }
+
+  .sn-btn-danger:hover:not(:disabled) {
+    background-color: #b51c22;
+  }
+
+  .sn-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    color: var(--nuza-muted);
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .sn-icon-btn:hover:not(:disabled) {
+    background-color: var(--sn-contrast-bg);
+    border-color: var(--sn-border);
+    color: var(--color-white);
+  }
+
+  .sn-icon-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .sn-input {
+    border-radius: 4px;
+    border: 1px solid var(--sn-border);
+    background-color: var(--sn-contrast-bg);
+    color: var(--color-white);
+    font-size: 0.8125rem;
+    outline: none;
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease;
+  }
+
+  .sn-input::placeholder {
+    color: var(--nuza-muted);
+  }
+
+  .sn-input:focus,
+  .sn-input:focus-visible {
+    border-color: var(--nuza-accent);
+    box-shadow: 0 0 0 1px var(--nuza-accent);
+  }
+
+  .sn-panel {
+    border-radius: 6px;
+    border: 1px solid var(--sn-border);
+    background-color: var(--nuza-bg);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.26);
+  }
+}
+
+/*
  * Shared entrance animations. Everything that appears on top of the editor
  * (modals, menus) uses these so surfaces enter the same way instead of
  * snapping in. Durations stay short on purpose - this is feedback, not a
@@ -818,7 +975,7 @@ html[data-platform="linux"] .backdrop-blur-2xl {
 }
 
 html[data-platform="linux"] .nuza-palette {
-  background-color: #262628;
+  background-color: var(--nuza-bg);
 }
 
 /*

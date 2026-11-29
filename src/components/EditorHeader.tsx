@@ -66,7 +66,7 @@ function NotePicker({
           const box = event.currentTarget.getBoundingClientRect();
           setMenu({ x: box.left, y: box.bottom + 4 });
         }}
-        className="absolute left-1/2 flex max-w-[40%] -translate-x-1/2 cursor-pointer items-center gap-1.5 truncate rounded-md px-3 py-1 text-sm text-zinc-300 transition-colors hover:bg-white/5 hover:text-white"
+        className="sn-icon-btn absolute left-1/2 flex max-w-[40%] -translate-x-1/2 truncate px-3 py-1 text-sm text-zinc-200"
       >
         <span className="truncate">{name(currentFile)}</span>
         <ChevronDown size={13} className="shrink-0 text-zinc-500" />
@@ -136,7 +136,7 @@ function EditorHeader({
               data-tauri-drag-region="false"
               title="Save now"
               aria-label="Save note"
-              className="flex items-center gap-1.5 rounded-md p-1.5 text-sm text-zinc-400 hover:bg-[var(--sn-contrast-bg)] hover:text-white cursor-pointer transition-colors"
+              className="sn-icon-btn p-1.5 text-sm"
               onClick={onSave}
             >
               <Save size={14} />
@@ -155,7 +155,7 @@ function EditorHeader({
             title="Toggle navigation panes"
             aria-label="Toggle sidebar"
             onClick={onToggleSidebar}
-            className="rounded-md p-1 text-zinc-400 hover:bg-[var(--sn-contrast-bg)] hover:text-white transition-colors cursor-pointer"
+            className="sn-icon-btn p-1"
           >
             <PanelLeft size={16} />
           </button>

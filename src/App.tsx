@@ -1276,27 +1276,19 @@ function App() {
                     <button
                       type="button"
                       onClick={() => void createNote(sidebarRef.current?.newNoteFolder())}
-                      className="cursor-pointer rounded-md px-3.5 py-1.5 text-xs font-medium transition hover:brightness-110"
-                      style={{
-                        backgroundColor: "var(--nuza-accent)",
-                        color: "var(--sn-accent-contrast)",
-                      }}
+                      className="sn-btn-primary"
                     >
                       New Note
                     </button>
                     {!rootPath ? (
-                      <button
-                        type="button"
-                        onClick={() => void openFolder()}
-                        className="cursor-pointer rounded-md border border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:text-white"
-                      >
+                      <button type="button" onClick={() => void openFolder()} className="sn-btn-secondary">
                         Open Folder
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={() => setIsQuickOpenOpen(true)}
-                        className="cursor-pointer rounded-md border border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:text-white"
+                        className="sn-btn-secondary"
                       >
                         Quick Open ({formatBinding(keymapBindings["quick-open"])})
                       </button>

@@ -49,11 +49,7 @@ export default function ContextMenu({
   const top = Math.max(8, Math.min(y, window.innerHeight - items.length * 32 - 16));
 
   return (
-    <div
-      ref={ref}
-      style={{ top, left }}
-      className="animate-menu-in fixed z-50 min-w-[160px] rounded-md border border-zinc-700 bg-[var(--nuza-bg)] py-1 shadow-xl"
-    >
+    <div ref={ref} style={{ top, left }} className="animate-menu-in sn-panel fixed z-50 min-w-[168px] py-1">
       {items.map((item) => (
         <button
           key={item.label}
@@ -61,15 +57,17 @@ export default function ContextMenu({
             item.onClick();
             onClose();
           }}
-          className={`block w-full cursor-pointer px-3 py-1.5 text-left text-sm transition-colors hover:bg-zinc-700/60 ${
-            item.danger ? "text-red-400 hover:text-red-300" : "text-zinc-200"
-          } ${item.divided ? "mt-1 border-t border-zinc-700/60 pt-2" : ""}`}
+          className={`block w-full cursor-pointer px-3 py-1.5 text-left text-[13px] transition-colors hover:bg-[var(--sn-contrast-bg)] ${
+            item.danger ? "text-[#cc2128] hover:text-[#e03138]" : "text-zinc-200 hover:text-white"
+          } ${item.divided ? "mt-1 border-t border-[var(--sn-border)] pt-2" : ""}`}
         >
           {item.checked === undefined ? (
             item.label
           ) : (
             <span className="flex items-center gap-2">
-              <Check className={`h-3 w-3 shrink-0 ${item.checked ? "" : "invisible"}`} />
+              <Check
+                className={`h-3.5 w-3.5 shrink-0 text-[var(--nuza-accent)] ${item.checked ? "" : "invisible"}`}
+              />
               {item.label}
             </span>
           )}

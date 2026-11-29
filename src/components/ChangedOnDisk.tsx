@@ -36,26 +36,20 @@ export default function ChangedOnDisk({
 
   if (missing) {
     return (
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-4 py-2">
         {/* Wide enough to read before it gives way: in a narrow pane the buttons
             drop to a line of their own rather than squeezing this to a column. */}
-        <p className="min-w-0 flex-1 basis-64 text-sm text-amber-100/90">
-          <span className="text-amber-100">"{fileNameOf(path)}"</span> is no longer on disk. What is here is
-          not saved anywhere.
+        <p className="min-w-0 flex-1 basis-64 text-[13px] text-zinc-200">
+          <span className="font-semibold text-white">"{fileNameOf(path)}"</span> is no longer on disk. What is
+          here is not saved anywhere.
         </p>
         <div className="flex shrink-0 gap-2">
           {onDiscard && (
-            <button
-              onClick={onDiscard}
-              className="cursor-pointer rounded-md px-3 py-1 text-sm text-amber-100/90 transition-colors hover:bg-amber-500/20"
-            >
+            <button type="button" onClick={onDiscard} className="sn-btn-secondary py-1 text-xs">
               Close without saving
             </button>
           )}
-          <button
-            onClick={onKeepMine}
-            className="cursor-pointer rounded-md bg-amber-500/80 px-3 py-1 text-sm text-black transition-colors hover:bg-amber-400"
-          >
+          <button type="button" onClick={onKeepMine} className="sn-btn-primary py-1 text-xs">
             Save it here again
           </button>
         </div>
@@ -64,22 +58,16 @@ export default function ChangedOnDisk({
   }
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2">
-      <p className="min-w-0 flex-1 text-sm text-amber-100/90">
-        <span className="text-amber-100">"{fileNameOf(path)}"</span> changed on disk while you were editing
-        it. Nothing has been saved over it.
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-4 py-2">
+      <p className="min-w-0 flex-1 text-[13px] text-zinc-200">
+        <span className="font-semibold text-white">"{fileNameOf(path)}"</span> changed on disk while you were
+        editing it. Nothing has been saved over it.
       </p>
       <div className="flex shrink-0 gap-2">
-        <button
-          onClick={onReload}
-          className="cursor-pointer rounded-md px-3 py-1 text-sm text-amber-100/90 transition-colors hover:bg-amber-500/20"
-        >
+        <button type="button" onClick={onReload} className="sn-btn-secondary py-1 text-xs">
           Use the file
         </button>
-        <button
-          onClick={onKeepMine}
-          className="cursor-pointer rounded-md bg-amber-500/80 px-3 py-1 text-sm text-black transition-colors hover:bg-amber-400"
-        >
+        <button type="button" onClick={onKeepMine} className="sn-btn-primary py-1 text-xs">
           Keep my edits
         </button>
       </div>

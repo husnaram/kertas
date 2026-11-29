@@ -215,8 +215,8 @@ export default function FontPicker({ fonts, value, onChange }: FontPickerProps) 
         aria-expanded={isOpen}
         onClick={() => (isOpen ? setIsOpen(false) : open())}
         className={cn(
-          "flex w-40 cursor-pointer items-center justify-between gap-2 rounded-md border bg-zinc-800 px-2 py-1 text-xs text-white outline-none transition-colors",
-          isOpen ? "border-[var(--nuza-accent)]" : "border-zinc-700 hover:border-zinc-600"
+          "sn-input flex w-40 cursor-pointer items-center justify-between gap-2 px-2 py-1 text-xs",
+          isOpen ? "border-[var(--nuza-accent)]" : "hover:border-[var(--nuza-muted)]"
         )}
       >
         <span className="truncate" style={{ fontFamily: editorFontFamily(value) }}>
@@ -235,10 +235,10 @@ export default function FontPicker({ fonts, value, onChange }: FontPickerProps) 
             ref={popupRef}
             style={placement}
             onKeyDown={onKeyDown}
-            className="animate-menu-in z-60 flex flex-col overflow-hidden rounded-md border border-zinc-700 bg-[var(--nuza-bg)] shadow-xl"
+            className="animate-menu-in sn-panel z-60 flex flex-col overflow-hidden"
           >
-            <div className="flex items-center gap-2 border-b border-zinc-800 px-2 py-1.5">
-              <Search size={12} className="shrink-0 text-gray-500" />
+            <div className="flex items-center gap-2 border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-2.5 py-1.5">
+              <Search size={12} className="shrink-0 text-zinc-500" />
               <input
                 autoFocus
                 value={query}
@@ -247,7 +247,7 @@ export default function FontPicker({ fonts, value, onChange }: FontPickerProps) 
                   setQuery(event.target.value);
                   setHighlighted(0);
                 }}
-                className="w-full bg-transparent text-xs text-white outline-none placeholder:text-gray-600"
+                className="w-full bg-transparent text-xs text-white outline-none placeholder:text-zinc-500"
               />
             </div>
 
@@ -261,8 +261,8 @@ export default function FontPicker({ fonts, value, onChange }: FontPickerProps) 
                   onMouseEnter={() => setHighlighted(index)}
                   onClick={() => choose(font)}
                   className={cn(
-                    "flex w-full cursor-pointer items-center justify-between gap-2 px-2 py-1 text-left text-xs",
-                    index === highlighted ? "bg-zinc-800 text-white" : "text-gray-300"
+                    "flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1 text-left text-xs transition-colors",
+                    index === highlighted ? "bg-[var(--sn-contrast-bg)] text-white" : "text-zinc-300"
                   )}
                 >
                   <FontName font={font} watch={watch} />

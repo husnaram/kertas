@@ -27,22 +27,16 @@ export default function RecoveredEdits({ path, onRestore, onDiscard }: Recovered
   if (!path) return null;
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-sky-500/30 bg-sky-500/10 px-4 py-2">
-      <p className="min-w-0 flex-1 text-sm text-sky-100/90">
-        Unsaved edits to <span className="text-sky-100">"{fileNameOf(path)}"</span> were kept when the app
-        last closed. This is what is on disk now.
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-4 py-2">
+      <p className="min-w-0 flex-1 text-[13px] text-zinc-200">
+        Unsaved edits to <span className="font-semibold text-white">"{fileNameOf(path)}"</span> were kept when
+        the app last closed. This is what is on disk now.
       </p>
       <div className="flex shrink-0 gap-2">
-        <button
-          onClick={onDiscard}
-          className="cursor-pointer rounded-md px-3 py-1 text-sm text-sky-100/90 transition-colors hover:bg-sky-500/20"
-        >
+        <button type="button" onClick={onDiscard} className="sn-btn-secondary py-1 text-xs">
           Discard them
         </button>
-        <button
-          onClick={onRestore}
-          className="cursor-pointer rounded-md bg-sky-500/80 px-3 py-1 text-sm text-black transition-colors hover:bg-sky-400"
-        >
+        <button type="button" onClick={onRestore} className="sn-btn-primary py-1 text-xs">
           Restore them
         </button>
       </div>

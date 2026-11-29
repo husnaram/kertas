@@ -55,7 +55,7 @@ function ImageViewerBody({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[var(--nuza-hairline)] px-3 text-xs text-zinc-400">
+      <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)]/40 px-3 text-xs text-zinc-400">
         {!compact && (
           <span className="truncate font-medium text-zinc-200" title={path}>
             {name}
@@ -67,46 +67,36 @@ function ImageViewerBody({
           </span>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => stepZoom(-0.25)}
-            title="Zoom out"
-            className="cursor-pointer rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800/70 hover:text-zinc-100"
-          >
+          <button type="button" onClick={() => stepZoom(-0.25)} title="Zoom out" className="sn-icon-btn p-1">
             <ZoomOut size={13} />
           </button>
           <button
             type="button"
             onClick={() => setZoom("fit")}
             title="Fit to pane"
-            className={`cursor-pointer rounded px-1.5 py-0.5 text-[11px] tabular-nums transition-colors hover:bg-zinc-800/70 ${
-              zoom === "fit" ? "text-[var(--nuza-accent)]" : "text-zinc-300"
+            className={`sn-icon-btn px-1.5 py-0.5 text-[11px] tabular-nums ${
+              zoom === "fit" ? "font-medium text-[var(--nuza-accent)]" : ""
             }`}
           >
             {zoom === "fit" ? "Fit" : `${Math.round(zoom * 100)}%`}
           </button>
-          <button
-            type="button"
-            onClick={() => stepZoom(0.25)}
-            title="Zoom in"
-            className="cursor-pointer rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800/70 hover:text-zinc-100"
-          >
+          <button type="button" onClick={() => stepZoom(0.25)} title="Zoom in" className="sn-icon-btn p-1">
             <ZoomIn size={13} />
           </button>
           <button
             type="button"
             onClick={() => setZoom((z) => (z === "fit" ? 1 : "fit"))}
             title={zoom === "fit" ? "Actual size (100%)" : "Fit to pane"}
-            className="cursor-pointer rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800/70 hover:text-zinc-100"
+            className="sn-icon-btn p-1"
           >
             <Maximize2 size={13} />
           </button>
-          <span className="mx-0.5 h-3.5 w-px bg-[var(--nuza-hairline)]" />
+          <span className="mx-0.5 h-3.5 w-px bg-[var(--sn-border)]" />
           <button
             type="button"
             onClick={copyMarkdownLink}
             title="Copy Markdown image link"
-            className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-400 transition-colors hover:bg-zinc-800/70 hover:text-zinc-100"
+            className="sn-icon-btn px-1.5 py-0.5 text-[11px]"
           >
             <Copy size={12} />
             <span className="hidden sm:inline">Copy Link</span>
@@ -116,7 +106,7 @@ function ImageViewerBody({
               type="button"
               onClick={() => onOpenToSide(path)}
               title="Open to the side"
-              className="cursor-pointer rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800/70 hover:text-zinc-100"
+              className="sn-icon-btn p-1"
             >
               <Columns2 size={13} />
             </button>
@@ -125,7 +115,7 @@ function ImageViewerBody({
             type="button"
             onClick={() => void revealItemInDir(path).catch((error) => report("Couldn't show file", error))}
             title={revealLabel()}
-            className="cursor-pointer rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800/70 hover:text-zinc-100"
+            className="sn-icon-btn p-1"
           >
             <ExternalLink size={13} />
           </button>

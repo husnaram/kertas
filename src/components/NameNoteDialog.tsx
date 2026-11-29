@@ -53,54 +53,52 @@ export default function NameNoteDialog({ naming, onSave, onCancel }: NameNoteDia
       <div
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "w-[380px] max-w-full rounded-lg border border-zinc-700 bg-[var(--nuza-bg)] p-4 shadow-xl",
+          "sn-panel w-[380px] max-w-full overflow-hidden",
           isClosing ? "animate-panel-out" : "animate-panel-in"
         )}
       >
-        <h2 className="text-sm font-semibold text-white">Save note</h2>
-        <p className="mt-1 text-xs text-zinc-500">What should this note be called?</p>
-        <input
-          ref={input}
-          // Mounted a render after the dialog is asked for, so it takes the
-          // keyboard itself, with the name offered selected to type over.
-          autoFocus
-          onFocus={(e) => e.currentTarget.select()}
-          value={name}
-          aria-label="Note name"
-          aria-invalid={problem ? true : undefined}
-          placeholder="Untitled"
-          onChange={(e) => {
-            setName(e.target.value);
-            if (problem) setProblem(null);
-          }}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter") {
-              e.preventDefault();
-              submit();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              onCancel();
-            }
-          }}
-          className="mt-3 w-full rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-zinc-500"
-        />
-        <p className={cn("mt-1.5 min-h-4 text-xs", problem ? "text-red-400" : "text-zinc-600")}>
-          {problem ?? (name.trim() ? withNoteExtension(name.trim()) : "")}
-        </p>
-        <div className="mt-3 flex justify-end gap-2">
-          <button
-            onClick={onCancel}
-            className="cursor-pointer rounded-md px-3 py-1.5 text-sm text-zinc-300 transition-colors hover:bg-zinc-800"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={submit}
-            className="cursor-pointer rounded-md bg-[var(--nuza-accent)] px-3 py-1.5 text-sm text-black transition-opacity hover:opacity-90"
-          >
-            Save
-          </button>
+        <div className="border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-4 py-3">
+          <h2 className="text-sm font-semibold text-white">Save note</h2>
+          <p className="mt-0.5 text-xs text-zinc-500">What should this note be called?</p>
+        </div>
+        <div className="p-4">
+          <input
+            ref={input}
+            // Mounted a render after the dialog is asked for, so it takes the
+            // keyboard itself, with the name offered selected to type over.
+            autoFocus
+            onFocus={(e) => e.currentTarget.select()}
+            value={name}
+            aria-label="Note name"
+            aria-invalid={problem ? true : undefined}
+            placeholder="Untitled"
+            onChange={(e) => {
+              setName(e.target.value);
+              if (problem) setProblem(null);
+            }}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") {
+                e.preventDefault();
+                submit();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                onCancel();
+              }
+            }}
+            className="sn-input w-full px-2.5 py-1.5 text-sm"
+          />
+          <p className={cn("mt-1.5 min-h-4 text-xs", problem ? "text-red-400" : "text-zinc-500")}>
+            {problem ?? (name.trim() ? withNoteExtension(name.trim()) : "")}
+          </p>
+          <div className="mt-3 flex justify-end gap-2">
+            <button type="button" onClick={onCancel} className="sn-btn-secondary">
+              Cancel
+            </button>
+            <button type="button" onClick={submit} className="sn-btn-primary">
+              Save
+            </button>
+          </div>
         </div>
       </div>
     </div>
