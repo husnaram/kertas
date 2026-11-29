@@ -9,7 +9,7 @@ import { isImagePath } from "./media";
  * go: a picture is shown, a document or a recording is handed to whatever the
  * system opens it with, and everything else is read as text.
  */
-export type Opener = "editor" | "image" | "system";
+export type Opener = "editor" | "image" | "pdf" | "system";
 
 /**
  * Kinds handed to the system: documents and media the editor cannot show, and
@@ -20,7 +20,6 @@ export type Opener = "editor" | "image" | "system";
  * enforces it.
  */
 const SYSTEM_KINDS = new Set([
-  "pdf",
   "epub",
   "doc",
   "docx",
@@ -63,6 +62,7 @@ export function extensionOf(path: string) {
 
 export function openerFor(path: string): Opener {
   if (isImagePath(path)) return "image";
+  if (extensionOf(path) === "pdf") return "pdf";
   return SYSTEM_KINDS.has(extensionOf(path)) ? "system" : "editor";
 }
 

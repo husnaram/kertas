@@ -1,7 +1,7 @@
 export type SidebarView = "files" | "outline" | "tags" | "links";
 
 const VIEWS: { id: SidebarView; label: string; title: string }[] = [
-  { id: "files", label: "Files", title: "The vault's files" },
+  { id: "files", label: "Folders", title: "Vault folders" },
   { id: "outline", label: "Outline", title: "The open note's headings" },
   { id: "tags", label: "Tags", title: "Every tag in the vault" },
   { id: "links", label: "Links", title: "Notes that link to the open one" },

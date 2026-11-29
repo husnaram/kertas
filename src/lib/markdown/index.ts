@@ -24,16 +24,18 @@ import { sectionFolding } from "./folding";
 import { codeBlockScrolling } from "./codeScroll";
 import { scrollbarOnDemand } from "./scrollbar";
 import { scrollMargin } from "./scrolling";
-import { noteDirectory } from "./sources";
+import { noteDirectory, resolveRelativePath } from "./sources";
 import { headingFlash, jumpToHeading, outlineReporter } from "./headings";
 import { Tag } from "./tags";
 import { WikiEmbed, WikiLink, followWikiLink } from "./wikiLinks";
 import { nuzaEditorTheme } from "./theme";
 
+export const LOCAL_FILE_EVENT = "kertas-open-local-file";
+
 /**
- * Mod-click opens a link in the browser. A plain click has to stay as it is -
- * that is how you put the caret inside a link to edit it - which is the same
- * bargain VS Code and Obsidian strike.
+ * Mod-click opens a link in the browser or opens local vault attachments/notes.
+ * A plain click has to stay as it is - that is how you put the caret inside a
+ * link to edit it - which is the same bargain VS Code and Obsidian strike.
  */
 const openLinkOnModClick = EditorView.domEventHandlers({
   mousedown(event, view) {
@@ -63,6 +65,21 @@ const openLinkOnModClick = EditorView.domEventHandlers({
         // A stray `%` is not valid percent-encoding; use it as written.
       }
       if (!jumpToHeading(view, heading)) report(`There's no heading "${heading}" in this note`);
+      return true;
+    }
+
+    const localTarget = target?.closest<HTMLElement>("[data-local-file]")?.dataset.localFile;
+    if (localTarget !== undefined) {
+      event.preventDefault();
+      let decoded = localTarget;
+      try {
+        decoded = decodeURIComponent(localTarget);
+      } catch {
+        // Leave stray `%` intact.
+      }
+      const dir = view.state.facet(noteDirectory);
+      const resolved = dir ? resolveRelativePath(dir, decoded) : decoded;
+      window.dispatchEvent(new CustomEvent(LOCAL_FILE_EVENT, { detail: { path: resolved } }));
       return true;
     }
 

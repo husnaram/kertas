@@ -35,6 +35,8 @@ interface StatusBarProps {
   saved: boolean;
   /** The badges' colours, from Settings. */
   colors: VimBarColors;
+  /** Non-null when Column 3 is showing an image or PDF instead of an editor buffer. */
+  viewerKind?: "image" | "pdf" | null;
 }
 
 /** CodeMirror's mode names that have a badge of their own. */
@@ -44,8 +46,16 @@ const MODES = new Set<string>(["normal", "insert", "visual", "replace"]);
  * The bottom bar as Vim users get it: mode on the left, then where the caret is
  * and how much has been written, with the file name and the time on the right.
  */
-function StatusBar({ mode, currentFile, subscribeToStats, notePath, saved, colors }: StatusBarProps) {
-  const modeStyle = MODES.has(mode) ? vimBarBadge(colors[mode as VimBarSlot]) : undefined;
+function StatusBar({
+  mode,
+  currentFile,
+  subscribeToStats,
+  notePath,
+  saved,
+  colors,
+  viewerKind = null,
+}: StatusBarProps) {
+  const modeStyle = !viewerKind && MODES.has(mode) ? vimBarBadge(colors[mode as VimBarSlot]) : undefined;
   const fileName = currentFile.split(/[/\\]/).pop() || "untitled.md";
   const timestamp = useClock();
   const { words, line, column } = useDocumentStats(subscribeToStats);
@@ -68,13 +78,19 @@ function StatusBar({ mode, currentFile, subscribeToStats, notePath, saved, color
           {modeStyle ? `--${mode}--` : ""}
         </span>
         <span className="font-light text-xs text-gray-500 flex items-center gap-3 px-4">
-          {shows("position") && (
-            <span>
-              Ln {line}, Col {column}
-            </span>
-          )}
-          {shows("words") && words > 0 && (
-            <span className="@max-[620px]:hidden">{words.toLocaleString()} words</span>
+          {viewerKind ? (
+            <span>{viewerKind === "pdf" ? "PDF viewer" : "Image viewer"}</span>
+          ) : (
+            <>
+              {shows("position") && (
+                <span>
+                  Ln {line}, Col {column}
+                </span>
+              )}
+              {shows("words") && words > 0 && (
+                <span className="@max-[620px]:hidden">{words.toLocaleString()} words</span>
+              )}
+            </>
           )}
           {shows("age") && (
             <span className="contents @max-[780px]:hidden">

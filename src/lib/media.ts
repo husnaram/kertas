@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 /** The folder a note's images and attachments are filed under. */
-export const MEDIA_FOLDER = "media";
+export const MEDIA_FOLDER = "attachments";
 
 /** Splits a path on either separator, so Windows and POSIX paths both work. */
 function segments(path: string) {
@@ -171,4 +171,12 @@ export const ATTACHMENT_EVENT = "nuza-attachment";
 
 export function announceAttachment(path: string) {
   window.dispatchEvent(new CustomEvent(ATTACHMENT_EVENT, { detail: { path } }));
+}
+
+/**
+ * Prompts the user for image files via the native dialog, copies any outside
+ * files into `directory` (`attachments/`), and returns their vault paths.
+ */
+export async function pickAndAttachImages(directory: string) {
+  return invoke<string[]>("pick_and_attach_images", { directory });
 }

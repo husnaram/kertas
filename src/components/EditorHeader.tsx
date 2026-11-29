@@ -21,6 +21,8 @@ interface EditorHeaderProps {
   onToggleSidebar: () => void;
   /** A note on its own: the tabs give way to a picker of recent notes. */
   single?: boolean;
+  /** Whether to leave space at the leading edge for macOS traffic lights. */
+  showTrafficLightPadding?: boolean;
   /** Notes opened most recently, newest first, for that picker. */
   recentPaths?: readonly string[];
   /** Opens a note from the picker, in this window. */
@@ -86,19 +88,18 @@ function EditorHeader({
   onSave,
   onToggleSidebar,
   single = false,
+  showTrafficLightPadding = true,
   recentPaths = [],
   onOpenRecent,
 }: EditorHeaderProps) {
-  // macOS traffic lights overlay the top-left corner of the window, so the header
-  // needs left padding to clear them. Windows/Linux draw their own native window
-  // controls outside the webview instead, so that space isn't needed there -
-  // without this the first tab sits shifted for no reason on those platforms.
-  const leadingPadding = isMacPlatform() ? "pl-24" : "pl-4";
+  // macOS traffic lights overlay the top-left corner of the window, so Column 3
+  // only clears them when Columns 1 & 2 are collapsed, on the right, or in single-note mode.
+  const leadingPadding = isMacPlatform() && showTrafficLightPadding ? "pl-24" : "pl-4";
 
   return (
     <header
       data-tauri-drag-region
-      className={`relative h-12 shrink-0 flex items-center gap-4 px-4 ${leadingPadding}`}
+      className={`relative h-12 shrink-0 flex items-center gap-4 border-b border-[var(--nuza-hairline)] pr-4 ${leadingPadding}`}
     >
       {single ? (
         <NotePicker

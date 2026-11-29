@@ -604,10 +604,20 @@ function decorateNode(node: SyntaxNodeRef, build: Build): boolean | undefined {
     const href = urlNode ? safeExternalHref(target) : autolinkHref(target);
     // `#heading` has no scheme to open, but it is a link to somewhere in this note.
     const anchor = target.startsWith("#") ? target.slice(1) : null;
+    const localFile =
+      urlNode && !href && !anchor && target && !/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(target)
+        ? target
+        : null;
     out.push(
       Decoration.mark({
         class: "cm-md-link",
-        attributes: href ? { "data-href": href } : anchor ? { "data-anchor": anchor } : undefined,
+        attributes: href
+          ? { "data-href": href }
+          : anchor
+            ? { "data-anchor": anchor }
+            : localFile
+              ? { "data-local-file": localFile }
+              : undefined,
       }).range(from, to)
     );
 

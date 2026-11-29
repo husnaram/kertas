@@ -10,150 +10,48 @@ import {
   useState,
 } from "react";
 import {
-  ArrowUpDown,
-  ChevronRight,
   ChevronsDownUp,
   FilePlus,
+  Folder,
   FolderPlus,
-  Regex,
-  Search,
-  X,
+  Layers,
+  Pin,
 } from "lucide-react";
-import { FileIcon } from "@/lib/utils";
 import { cn } from "cn";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { draggedPaths, endDrag } from "@/lib/dragSource";
-import { searchFiles } from "@/lib/fileSearch";
-import { ContentHit } from "@/lib/contentSearch";
-import { useContentSearch } from "@/hooks/useContentSearch";
 import { fileNameOf, relativePath } from "@/lib/media";
 import { copyText } from "@/lib/clipboard";
 import { folderOf, parentRow, rowAfter, visibleRows } from "@/lib/treeNavigation";
 import { report } from "@/lib/notices";
-import { revealLabel } from "@/lib/platform";
+import { isMacPlatform, revealLabel } from "@/lib/platform";
 import { FileEntry } from "@/lib/types";
 import {
-  SORT_ORDERS,
-  SortOrder,
   TreeSelection,
   createTarget,
   findEntry,
   joinPath,
   nameOf,
   parentOf,
-  sortTree,
 } from "@/lib/fileTree";
 import { withNoteExtension } from "@/lib/entryName";
 import { movableInto, outermost, rowsBetween } from "@/lib/treeSelection";
 import { isWithin, samePath } from "@/lib/path";
-import { usePersistedState } from "@/hooks/usePersistedState";
 import { TreeContext, TreeActions, ContextMenuState, PendingCreate, createTreeMarks } from "./TreeContext";
 import FileTreeNode, { NewEntryRow } from "./FileTreeNode";
 import ContextMenu, { ContextMenuItem } from "./ContextMenu";
 import ConfirmDeleteModal from "./ConfirmDeleteModal";
-import SearchResults from "./SearchResults";
 import VaultSwitcher from "./VaultSwitcher";
 import Backlinks from "./Backlinks";
 import Tags from "./Tags";
 import { useBacklinks } from "@/hooks/useBacklinks";
 import { EMPTY_OUTLINE, Outline as OutlineData } from "@/lib/markdown/headings";
 import Outline from "./Outline";
-import ViewSwitcher, { SidebarView, readView } from "./ViewSwitcher";
+import ViewSwitcher, { SidebarView } from "./ViewSwitcher";
 import type { PanelSide } from "@/hooks/useResizableSidebar";
-import { useTags } from "@/hooks/useTags";
-import { useVaultScan } from "@/hooks/useVaultScan";
+import { NavScope } from "@/lib/noteScope";
+import { TagIndex } from "@/lib/tagIndex";
 import { Vault } from "@/lib/vaults";
-
-/** What the rest of the app can ask the sidebar to do. */
-/** The tree row `row` is, as a selection: a folder's row is its `<summary>`. */
-/** How many notes a vault has before it gets a Recents section. */
-const RECENTS_FROM = 10;
-/** How many recent notes the section shows. */
-const RECENTS_SHOWN = 5;
-const NO_PATHS: readonly string[] = [];
-const NO_TITLES: ReadonlyMap<string, string> = new Map();
-
-/**
- * A short list of notes above the tree - the pinned ones, or the recent ones -
- * with a heading that folds it away. Not part of the tree: the rows carry no
- * `data-path`, so the tree's keys and its reveal never land on them instead of
- * the note's own row.
- */
-function Shortcuts({
-  title,
-  paths,
-  open,
-  onToggle,
-  currentFile,
-  rootPath,
-  onOpen,
-  onContextMenu,
-  titles,
-}: {
-  title: string;
-  paths: readonly string[];
-  open: boolean;
-  onToggle: () => void;
-  currentFile: string;
-  rootPath: string;
-  onOpen: (path: string) => void;
-  onContextMenu: (e: React.MouseEvent, path: string) => void;
-  titles: ReadonlyMap<string, string>;
-}) {
-  if (!paths.length) return null;
-  return (
-    <div className="mb-2" data-shortcuts>
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggle();
-        }}
-        aria-expanded={open}
-        className="flex w-full cursor-pointer items-center gap-1 px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-zinc-500 hover:text-zinc-300"
-      >
-        <ChevronRight className={cn("h-3 w-3 transition-transform", open && "rotate-90")} />
-        {title}
-      </button>
-      {open && (
-        <ul className="space-y-0.5">
-          {paths.map((path) => {
-            const folder = relativePath(rootPath, parentOf(path));
-            return (
-              <li key={path}>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpen(path);
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onContextMenu(e, path);
-                  }}
-                  title={relativePath(rootPath, path)}
-                  className={cn(
-                    "flex w-full cursor-pointer items-center gap-1.5 rounded-md py-1 pl-7 pr-2 text-left text-sm transition-colors compact:py-0.5",
-                    path === currentFile
-                      ? "bg-white/5 text-zinc-200"
-                      : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100"
-                  )}
-                >
-                  <FileIcon name={fileNameOf(path)} />
-                  <span className="truncate">
-                    {titles.get(path) ?? fileNameOf(path).replace(/\.md$/i, "")}
-                  </span>
-                  {folder && folder !== "." && (
-                    <span className="ml-auto shrink-0 truncate pl-2 text-xs text-zinc-600">{folder}</span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 /** Nothing picked: one set for it, so the rows can tell at a glance that nothing changed. */
 const NONE_PICKED: ReadonlySet<string> = new Set();
@@ -174,20 +72,27 @@ export interface SidebarHandle {
   focusTree: () => void;
   /** The folder selected in the tree - or the selected note's - for a new note to go in. */
   newNoteFolder: () => string | null;
-  /** Unfolds the tree down to a note, scrolls to it, and selects it with the keyboard on it. */
+  /** Unfolds the tree down to a note's folder, selects it in Column 2, and focuses it. */
   revealPath: (path: string) => void;
 }
+
+const EMPTY_TITLES: ReadonlyMap<string, string> = new Map();
+const NO_PINS: readonly string[] = [];
 
 interface SidebarProps {
   /** The tree as far as it has been opened. */
   data: FileEntry[];
-  /** Every file in the vault, as a tree, for searching: the folders not opened yet are in it too. */
-  searchTree: FileEntry[];
-  /** Every note in the vault, for the panels that look through all of them. */
+  /** Every note in the vault, for counts and backlink checks. */
   notes: string[];
   /** Reads what is inside a folder that has just been opened. */
   onLoadFolder: (path: string) => Promise<void>;
   rootPath?: string | null;
+  scope: NavScope;
+  onScopeChange: (scope: NavScope) => void;
+  view: SidebarView;
+  onViewChange: (view: SidebarView) => void;
+  tags: TagIndex;
+  onFocusSearch?: () => void;
   onOpenFolder?: () => void;
   onFileSelect?: (path: string) => void;
   /** Opens a note with the caret on a line of it, for a hit in its text. */
@@ -207,12 +112,6 @@ interface SidebarProps {
   pinned?: readonly string[];
   /** Pins a note to the top of the sidebar, or unpins it. */
   onTogglePin?: (path: string) => void;
-  /** Notes opened most recently, newest first, from any vault. */
-  recentPaths?: readonly string[];
-  /** Notes shown by their own title rather than their file name. */
-  showTitles?: boolean;
-  /** The search's keyboard shortcut, as menus show it, for the hint in the field. */
-  searchShortcut?: string;
   onDelete: (path: string) => Promise<void> | void;
   onMove: (path: string, targetDir: string) => Promise<void> | void;
   onAttachFiles: (directory: string, files: File[]) => Promise<void> | void;
@@ -223,7 +122,7 @@ interface SidebarProps {
   onResizeStart: (event: React.PointerEvent) => void;
   onResizeReset: () => void;
   isResizing: boolean;
-  /** The edge of the window the sidebar is docked against; its handle is on the other, against the note. */
+  /** The edge of the window the sidebar is docked against; its handle is on the other, against the note list. */
   side?: PanelSide;
   /** The open note's headings, and which section the editor is showing. */
   outline?: OutlineData;
@@ -238,10 +137,15 @@ interface SidebarProps {
 
 function Sidebar({
   data,
-  searchTree,
   notes,
   onLoadFolder,
   rootPath,
+  scope,
+  onScopeChange,
+  view,
+  onViewChange,
+  tags,
+  onFocusSearch,
   onOpenFolder,
   onFileSelect,
   onOpenAt,
@@ -253,11 +157,8 @@ function Sidebar({
   onRename,
   onDuplicate,
   onCopy,
-  pinned = NO_PATHS,
+  pinned = NO_PINS,
   onTogglePin,
-  recentPaths = NO_PATHS,
-  showTitles = false,
-  searchShortcut,
   onDelete,
   onMove,
   onAttachFiles,
@@ -268,7 +169,7 @@ function Sidebar({
   onResizeStart,
   onResizeReset,
   isResizing,
-  side = "right",
+  side = "left",
   outline = EMPTY_OUTLINE,
   onJumpToHeading,
   vimEnabled = false,
@@ -278,36 +179,11 @@ function Sidebar({
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [pendingCreate, setPendingCreate] = useState<PendingCreate>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
-  const [sortOrder, setSortOrder] = usePersistedState<SortOrder>("sidebarSort", "name");
-  const [sortReversed, setSortReversed] = usePersistedState("sidebarSortReversed", false);
-  const [foldersFirst, setFoldersFirst] = usePersistedState("sidebarFoldersFirst", true);
-  const [sortMenu, setSortMenu] = useState<{ x: number; y: number } | null>(null);
-  // Folded to begin with, which is also when it costs nothing: the tags are
-  // only read from the vault while the panel is open.
-  // Which of its views the sidebar is on. Checked on the way out of storage,
-  // which may hold a view from a build that had others.
-  const [storedView, setView] = usePersistedState<SidebarView>("sidebarView", "files");
-  const view = readView(storedView);
   // Only for a note in the vault: the scratch note has no name to link to.
   const inVault = !!rootPath && isWithin(currentFile, rootPath);
-  /**
-   * The row selected in the tree, as in VS Code's explorer: the last one
-   * clicked, stepped to with the keys or just made, or the note that was
-   * opened since. New files and folders from the header go into it - beside
-   * it, for a file - so a folder just made is where the next note goes.
-   */
   const [selected, setSelected] = useState<TreeSelection | null>(null);
-  const [pinnedOpen, setPinnedOpen] = usePersistedState("sidebarPinnedOpen", true);
-  const [recentsOpen, setRecentsOpen] = usePersistedState("sidebarRecentsOpen", true);
-  /**
-   * Rows picked together, as in VS Code: mod-click adds or takes away a row,
-   * shift-click or shift and an arrow takes in every row from the anchor.
-   * Moved, deleted, cut or copied as one. Empty while only `selected` is.
-   */
   const [picked, setPicked] = useState<ReadonlySet<string>>(NONE_PICKED);
-  /** Where a shift-click's range starts: the row last clicked on its own, or mod-clicked. */
   const pickAnchor = useRef<string | null>(null);
-  /** Rows cut or copied in the tree, waiting to be pasted on a folder. */
   const [held, setHeld] = useState<{ paths: string[]; cut: boolean } | null>(null);
   const [followed, setFollowed] = useState({ currentFile, rootPath });
   if (followed.currentFile !== currentFile || followed.rootPath !== rootPath) {
@@ -319,100 +195,18 @@ function Sidebar({
     }
     if (inVault) setSelected({ path: currentFile, isDirectory: false });
   }
-  /** Where the header's New File and New Folder put what they make, and where a new note goes. */
   const headerTarget = rootPath ? createTarget(data, rootPath, selected) : null;
   const headerTargetName =
     headerTarget && rootPath && headerTarget !== rootPath ? nameOf(headerTarget) : null;
-  // Fetched folded too: the count on the heading is worth having on its own.
   const backlinks = useBacklinks(currentFile, rootPath ?? null, notes, inVault);
-  const tags = useTags(currentFile, rootPath ?? null, notes, !!rootPath && view === "tags");
-  // Storage can hold anything; an order that is not one falls back to name.
-  const order = SORT_ORDERS.some((option) => option.id === sortOrder) ? sortOrder : "name";
-  /** The tree in the order it is shown in. For name order it is the tree itself. */
-  // Each note's own title, read from the vault while titles are wanted.
-  const { found: titleRefs } = useVaultScan<{ path: string; title: string }>(
-    "list_titles",
-    currentFile,
-    rootPath ?? null,
-    notes,
-    showTitles && !!rootPath
-  );
-  const titles = useMemo<ReadonlyMap<string, string>>(
-    () => (showTitles ? new Map(titleRefs.map(({ path, title }) => [path, title])) : NO_TITLES),
-    [showTitles, titleRefs]
-  );
-  const shownData = useMemo(
-    () =>
-      sortTree(data, order, {
-        reversed: sortReversed === true,
-        foldersFirst: foldersFirst !== false,
-        labelOf: titles.size
-          ? (entry) => (entry.isDirectory ? entry.name : (titles.get(entry.path) ?? entry.name))
-          : undefined,
-      }),
-    [data, order, sortReversed, foldersFirst, titles]
-  );
-  /**
-   * The notes of this vault opened most recently, leaving out the one on
-   * screen and any that are pinned. Not shown in a vault small enough to see
-   * whole, where it would only repeat the tree.
-   */
-  const recents = useMemo(() => {
-    if (!rootPath || notes.length < RECENTS_FROM) return NO_PATHS;
-    const here = new Set(notes);
-    return recentPaths
-      .filter((path) => path !== currentFile && here.has(path) && !pinned.includes(path))
-      .slice(0, RECENTS_SHOWN);
-  }, [rootPath, notes, recentPaths, currentFile, pinned]);
   const shownPins = useMemo(() => {
     const here = new Set(notes);
     return pinned.filter((path) => here.has(path));
   }, [pinned, notes]);
-  /** What the delete dialog is asking about: one row, or every picked one. */
   const [deleteTarget, setDeleteTarget] = useState<FileEntry[] | null>(null);
-  const [isSearching, setIsSearching] = useState(false);
-  const [query, setQuery] = useState("");
-  // Whether what is typed is a regular expression to look for in the notes'
-  // text, rather than words. Kept: someone who searches with patterns does so
-  // every time.
-  const [patternSearch, setPatternSearch] = usePersistedState("searchByPattern", false);
-  const [activeIndex, setActiveIndex] = useState(0);
   const treeRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
 
   const hasFolder = !!rootPath;
-
-  // File names are matched as words; a pattern is not a name, so with one
-  // there are no file matches, only the lines it finds.
-  const matches = useMemo(
-    () => (isSearching && !patternSearch ? searchFiles(searchTree, query) : []),
-    [isSearching, patternSearch, searchTree, query]
-  );
-  const { hits: contentHits, error: searchError } = useContentSearch(
-    query,
-    isSearching && hasFolder,
-    patternSearch
-  );
-  const resultCount = matches.length + contentHits.length;
-  /** With nothing typed the tree stays put, so opening search never blanks the panel. */
-  const showResults = isSearching && query.trim().length > 0;
-
-  function openSearch() {
-    // Nothing to search until a folder is open.
-    if (!hasFolder) return;
-    // The search is of the files, wherever the sidebar happened to be.
-    setView("files");
-    setIsSearching(true);
-    // From the keymap the panel may only now be opening, and is `inert`
-    // until it has.
-    if (document.activeElement !== searchRef.current) requestAnimationFrame(() => searchRef.current?.focus());
-  }
-
-  function closeSearch() {
-    setIsSearching(false);
-    setQuery("");
-    setActiveIndex(0);
-  }
 
   /** Moves the keyboard to `row`, bringing it into view if it is off screen. */
   function focusRow(row: HTMLElement | null | undefined) {
@@ -469,64 +263,28 @@ function Sidebar({
   }
 
   useImperativeHandle(ref, () => ({
-    focusSearch: openSearch,
+    focusSearch: () => {
+      onFocusSearch?.();
+    },
     // The panel is `inert` until it is open, and inert elements refuse focus,
     // so this waits for the frame the attribute comes off in.
     focusTree: () => requestAnimationFrame(focusOpenRow),
     newNoteFolder: () => headerTarget,
     revealPath: (path: string) => {
-      setView("files");
-      closeSearch();
-      setSelected({ path, isDirectory: false });
-      // The panel is `inert` until it is open, as for `focusTree`.
-      requestAnimationFrame(() => revealRow(path, true));
+      onViewChange("files");
+      const folder = parentOf(path) || rootPath || "";
+      if (folder) {
+        onScopeChange({ kind: "folder", path: folder });
+        setSelected({ path: folder, isDirectory: true });
+        requestAnimationFrame(() => revealRow(folder, true));
+      }
     },
   }));
 
-  function selectResult(path: string) {
-    onFileSelect?.(path);
-    closeSearch();
-  }
-
-  function selectHit(hit: ContentHit) {
-    if (onOpenAt) onOpenAt(hit.path, hit.line, hit.column);
-    else onFileSelect?.(hit.path);
-    closeSearch();
-  }
-
-  function onSearchKeyDown(event: React.KeyboardEvent) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      // Two stages: clear what you typed, then go back to the note.
-      if (query) {
-        setQuery("");
-        setActiveIndex(0);
-      } else {
-        closeSearch();
-        searchRef.current?.blur();
-        onReturnFocus?.();
-      }
-      return;
-    }
-
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      setActiveIndex((index) => Math.min(Math.max(index + step, 0), resultCount - 1));
-      return;
-    }
-
-    if (event.key === "Enter" && activeIndex < resultCount) {
-      event.preventDefault();
-      if (activeIndex < matches.length) selectResult(matches[activeIndex].entry.path);
-      else selectHit(contentHits[activeIndex - matches.length]);
-    }
-  }
-
   const folderLabel = useMemo(() => {
-    if (!rootPath) return "Explorer";
+    if (!rootPath) return "Kertas";
     const parts = rootPath.split(/[/\\]/).filter(Boolean);
-    return parts[parts.length - 1] ?? "Explorer";
+    return parts[parts.length - 1] ?? "Kertas";
   }, [rootPath]);
 
   /**
@@ -744,11 +502,6 @@ function Sidebar({
     }
   }
 
-  /** The tree's entry for a note, or one made up for a note in a folder not yet read. */
-  function entryFor(path: string): FileEntry {
-    return findEntry(data, path) ?? { name: fileNameOf(path), path, isDirectory: false };
-  }
-
   /** The tree's entries for `paths`, leaving out any inside another of them. */
   function entriesOf(paths: Iterable<string>) {
     return outermost(paths).flatMap((path) => findEntry(data, path) ?? []);
@@ -804,10 +557,10 @@ function Sidebar({
    * draws its contents, until the row is there to scroll to.
    */
   useEffect(() => {
-    if (!currentFile || !rootPath || showResults || !currentFile.startsWith(rootPath)) return;
+    if (!currentFile || !rootPath || !isWithin(currentFile, rootPath)) return;
     return revealRow(currentFile, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentFile, data, rootPath, showResults]);
+  }, [currentFile, data, rootPath]);
 
   /** Opens the folder holding `path` in the system's file manager, with it selected. */
   function revealEntry(path: string) {
@@ -912,7 +665,8 @@ function Sidebar({
     renamingPath,
     pendingCreate,
     picked,
-    titles,
+    titles: EMPTY_TITLES,
+    activeFolderPath: scope.kind === "folder" ? scope.path : null,
   };
   const [marks] = useState(() => createTreeMarks(markValues));
   useLayoutEffect(() => marks.set(markValues));
@@ -929,6 +683,11 @@ function Sidebar({
       moveEntry,
       attachFiles,
       loadFolder: onLoadFolder,
+      directoriesOnly: true,
+      onSelectFolder: (folderPath) => {
+        onViewChange("files");
+        onScopeChange({ kind: "folder", path: folderPath });
+      },
     }),
     [
       onFileSelect,
@@ -941,42 +700,46 @@ function Sidebar({
       moveEntry,
       attachFiles,
       onLoadFolder,
+      onViewChange,
+      onScopeChange,
     ]
   );
 
+  const directoryEntries = useMemo(() => data.filter((entry) => entry.isDirectory), [data]);
+
   return (
-    <aside className="relative flex h-full w-full shrink-0 flex-col text-zinc-300">
-      {/* No resting divider - the editor's darker tint already separates the two
-          panes. The handle is a forgiving grab target that only draws a line
-          while it's hovered or being dragged. */}
+    <aside className="relative flex h-full w-full shrink-0 flex-col border-r border-[var(--nuza-hairline)] bg-[var(--nuza-bg)] text-zinc-300">
       <div
         onPointerDown={onResizeStart}
         onDoubleClick={onResizeReset}
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize sidebar"
+        aria-label="Resize navigation rail"
         title="Drag to resize, double-click to reset"
         className={`absolute top-0 z-10 h-full w-2 cursor-col-resize after:absolute after:inset-y-0 after:w-px after:transition-colors ${
           side === "right" ? "-left-1 after:left-1" : "-right-1 after:right-1"
         } ${isResizing ? "after:bg-[var(--nuza-accent)]" : "after:bg-transparent hover:after:bg-zinc-500"}`}
       />
 
-      {/* As tall with the tree's buttons as without them, so the views below
-          do not shift when the buttons go. */}
-      <div className="flex min-h-[26px] items-center justify-between gap-1 px-3 pt-1">
+      <div
+        data-tauri-drag-region
+        className={cn(
+          "flex h-12 shrink-0 items-center justify-between gap-1 border-b border-[var(--nuza-hairline)] px-3",
+          isMacPlatform() && side === "left" ? "pl-20" : ""
+        )}
+      >
         <h2
-          className="truncate text-xs font-semibold uppercase tracking-wider text-zinc-500"
+          className="truncate text-xs font-semibold uppercase tracking-wider text-zinc-400"
           title={rootPath ?? undefined}
         >
           {folderLabel}
         </h2>
 
-        {/* These act on the tree, so they are only there with it. */}
-        {hasFolder && view === "files" && (
-          <div className="flex shrink-0 items-center gap-0.5 ml-auto">
+        {hasFolder && (
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <button
               onClick={() => beginCreate("file")}
-              title={headerTargetName ? `New File in ${headerTargetName}` : "New File"}
+              title={headerTargetName ? `New Note in ${headerTargetName}` : "New Note"}
               className="cursor-pointer rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-white"
             >
               <FilePlus className="h-3.5 w-3.5" />
@@ -988,126 +751,73 @@ function Sidebar({
             >
               <FolderPlus className="h-3.5 w-3.5" />
             </button>
-            <button
-              onClick={(event) => {
-                const rect = event.currentTarget.getBoundingClientRect();
-                setSortMenu({ x: rect.left, y: rect.bottom + 4 });
-              }}
-              title="Sort Order"
-              aria-label="Sort order"
-              className={cn(
-                "cursor-pointer rounded p-1 transition-colors hover:bg-zinc-800 hover:text-white",
-                order === "name" ? "text-zinc-500" : "text-[var(--nuza-accent)]"
-              )}
-            >
-              <ArrowUpDown className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={collapseAll}
-              title="Collapse Folders"
-              className="cursor-pointer rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-white"
-            >
-              <ChevronsDownUp className="h-3.5 w-3.5" />
-            </button>
+            {view === "files" && (
+              <button
+                onClick={collapseAll}
+                title="Collapse Folders"
+                className="cursor-pointer rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-white"
+              >
+                <ChevronsDownUp className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         )}
       </div>
 
-      {/* Always there, in every view: searching is what the sidebar is most
-          often opened for. Typing in it brings the Files view up. */}
       {hasFolder && (
-        <div className="px-2 pb-1.5">
-          <div
+        <nav aria-label="Library views" className="shrink-0 space-y-0.5 px-2 pt-2">
+          <button
+            type="button"
+            onClick={() => onScopeChange({ kind: "all" })}
             className={cn(
-              "group/search flex items-center gap-1.5 rounded-md border bg-zinc-800/50 px-2 py-1 transition-colors",
-              isSearching ? "border-zinc-600 bg-zinc-800/70" : "border-zinc-800 hover:border-zinc-700"
+              "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs font-medium transition-colors compact:py-1",
+              scope.kind === "all"
+                ? "bg-white/10 text-zinc-100"
+                : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200"
             )}
           >
-            <Search className="h-3 w-3 shrink-0 text-zinc-500" />
-            <input
-              ref={searchRef}
-              value={query}
-              placeholder={patternSearch ? "Find text by pattern" : "Find a file or text"}
-              aria-label="Search files"
-              onFocus={openSearch}
-              onBlur={() => {
-                if (!query) setIsSearching(false);
-              }}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setActiveIndex(0);
-              }}
-              onKeyDown={onSearchKeyDown}
-              className="min-w-0 flex-1 bg-transparent text-xs text-white outline-none placeholder:text-zinc-600"
-            />
-            <button
-              onClick={() => {
-                setPatternSearch((on) => !on);
-                setActiveIndex(0);
-                searchRef.current?.focus();
-              }}
-              title={patternSearch ? "Regular Expression: On" : "Regular Expression: Off"}
-              aria-label="Search by regular expression"
-              aria-pressed={patternSearch}
-              className={cn(
-                "shrink-0 cursor-pointer rounded transition-colors hover:text-white",
-                patternSearch ? "text-[var(--nuza-accent)]" : "text-zinc-600"
-              )}
-            >
-              <Regex className="h-3 w-3" />
-            </button>
-            {searchShortcut && !query && (
-              <kbd className="shrink-0 font-sans text-[10px] text-zinc-600 transition-opacity group-focus-within/search:opacity-0">
-                {searchShortcut}
-              </kbd>
+            <Layers size={13} className="shrink-0 text-[var(--nuza-accent)]" />
+            <span className="truncate">All Notes</span>
+            <span className="ml-auto shrink-0 text-[10px] tabular-nums text-zinc-500">
+              {notes.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onScopeChange({ kind: "pinned" })}
+            className={cn(
+              "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs font-medium transition-colors compact:py-1",
+              scope.kind === "pinned"
+                ? "bg-white/10 text-zinc-100"
+                : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200"
             )}
-            {query && (
-              <button
-                onClick={() => {
-                  setQuery("");
-                  setActiveIndex(0);
-                  searchRef.current?.focus();
-                }}
-                title="Clear"
-                className="animate-fade-in shrink-0 cursor-pointer rounded text-zinc-500 transition-colors hover:text-white"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-        </div>
+          >
+            <Pin size={13} className="shrink-0 text-[var(--nuza-accent)]" />
+            <span className="truncate">Pinned</span>
+            <span className="ml-auto shrink-0 text-[10px] tabular-nums text-zinc-500">
+              {shownPins.length}
+            </span>
+          </button>
+        </nav>
       )}
 
-      {hasFolder && <ViewSwitcher view={view} onChange={setView} />}
+      {hasFolder && <ViewSwitcher view={view} onChange={onViewChange} />}
 
       <div
         ref={treeRef}
-        // The panel takes one tab stop and hands the keyboard to a row, which
-        // is what keeps Tab from walking through every file in the vault.
         tabIndex={hasFolder ? 0 : -1}
         role="tree"
         onKeyDown={onTreeKeyDown}
         onFocus={(e) => {
-          // Only when the panel itself was focused. A row taking focus - by
-          // click, or from the keys above - is already where it should be,
-          // and is the one selected.
           if (e.target === e.currentTarget) focusOpenRow();
           else if (e.target instanceof HTMLElement) setSelected(rowSelection(e.target));
         }}
-        // A click selects its row - WebKit does not focus a button that is
-        // clicked - and a click on the space below the rows selects nothing,
-        // so what is made next goes at the top of the vault.
         onClick={(e) => {
-          if (showResults) return;
           const target = e.target as Element;
-          // Typing a name in, rather than choosing a row.
           if (target.closest("input")) return;
           const row = target.closest<HTMLElement>("[data-path]");
           const path = row?.dataset.path;
           if (path && (e.metaKey || e.ctrlKey)) {
-            // Picking starts from the row last clicked on its own. Not from
-            // `selected`: the press that started this click has already
-            // focused, and so selected, the row being clicked.
             const next = new Set(picked.size ? picked : pickAnchor.current ? [pickAnchor.current] : []);
             if (next.has(path)) next.delete(path);
             else next.add(path);
@@ -1147,26 +857,12 @@ function Sidebar({
           if (files.length) attachFiles(rootPath, files);
           else for (const path of movableInto(dragging, rootPath)) moveEntry(path, rootPath);
         }}
-        // Hidden rather than unmounted while another view is up: which
-        // folders are open lives in the rows, and would be lost with them.
         className={cn(
-          "group/tree flex-1 flex-col overflow-y-auto px-2 py-3 outline-none compact:py-1.5",
+          "group/tree flex-1 flex-col overflow-y-auto px-2 py-2 outline-none compact:py-1.5",
           view === "files" || !hasFolder ? "flex" : "hidden"
         )}
       >
-        {showResults ? (
-          <SearchResults
-            matches={matches}
-            contentHits={contentHits}
-            error={searchError}
-            rootPath={rootPath ?? ""}
-            activeIndex={activeIndex}
-            currentFile={currentFile}
-            onHover={setActiveIndex}
-            onSelect={selectResult}
-            onSelectHit={selectHit}
-          />
-        ) : !hasFolder ? (
+        {!hasFolder ? (
           <div className="mt-2 flex flex-1 flex-col items-center justify-start gap-3 text-center">
             {onOpenFolder && (
               <button
@@ -1179,33 +875,24 @@ function Sidebar({
           </div>
         ) : (
           <TreeContext.Provider value={treeActions}>
-            <Shortcuts
-              title="Pinned"
-              paths={shownPins}
-              open={pinnedOpen}
-              onToggle={() => setPinnedOpen((open) => !open)}
-              currentFile={currentFile}
-              rootPath={rootPath ?? ""}
-              onOpen={(path) => onFileSelect?.(path)}
-              onContextMenu={(e, path) => openContextMenu(e, entryFor(path))}
-              titles={titles}
-            />
-            <Shortcuts
-              title="Recents"
-              paths={recents}
-              open={recentsOpen}
-              onToggle={() => setRecentsOpen((open) => !open)}
-              currentFile={currentFile}
-              rootPath={rootPath ?? ""}
-              onOpen={(path) => onFileSelect?.(path)}
-              onContextMenu={(e, path) => openContextMenu(e, entryFor(path))}
-              titles={titles}
-            />
+            <button
+              type="button"
+              onClick={() => onScopeChange({ kind: "folder", path: rootPath })}
+              className={cn(
+                "mb-1 flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs transition-colors compact:py-0.5",
+                scope.kind === "folder" && samePath(scope.path, rootPath)
+                  ? "bg-white/10 text-zinc-100"
+                  : "text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-200"
+              )}
+            >
+              <Folder className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+              <span className="truncate">/ (Root Folder)</span>
+            </button>
             <ul className="space-y-0.5">
               {pendingCreate?.parentPath === rootPath && (
                 <NewEntryRow type={pendingCreate.type} onSubmit={submitCreate} onCancel={cancelCreate} />
               )}
-              {shownData.map((entry) => (
+              {directoryEntries.map((entry) => (
                 <FileTreeNode key={entry.path} entry={entry} />
               ))}
             </ul>
@@ -1214,7 +901,7 @@ function Sidebar({
       </div>
 
       {hasFolder && view !== "files" && (
-        <div className="animate-fade-in min-h-0 flex-1 overflow-y-auto px-2 py-3 compact:py-1.5">
+        <div className="animate-fade-in min-h-0 flex-1 overflow-y-auto px-2 py-2 compact:py-1.5">
           {view === "outline" && (
             <Outline
               headings={outline.headings}
@@ -1225,6 +912,8 @@ function Sidebar({
           {view === "tags" && (
             <Tags
               index={tags}
+              selectedTag={scope.kind === "tag" ? scope.tag : null}
+              onSelectTag={(tag) => onScopeChange({ kind: "tag", tag })}
               onOpen={(path, line) => (onOpenAt ? onOpenAt(path, line, 0) : onFileSelect?.(path))}
             />
           )}
@@ -1260,38 +949,6 @@ function Sidebar({
         />
       )}
 
-      {sortMenu && (
-        <ContextMenu
-          x={sortMenu.x}
-          y={sortMenu.y}
-          items={[
-            ...SORT_ORDERS.map((option) => ({
-              label: option.label,
-              checked: option.id === order,
-              onClick: () => setSortOrder(option.id),
-            })),
-            // Which way round, in the words that fit the order chosen.
-            ...(order === "name" ? ["A to Z", "Z to A"] : ["Newest First", "Oldest First"]).map(
-              (label, index) => ({
-                label,
-                checked: (sortReversed === true) === (index === 1),
-                divided: index === 0,
-                onClick: () => setSortReversed(index === 1),
-              })
-            ),
-            {
-              label: "Folders First",
-              checked: foldersFirst !== false,
-              divided: true,
-              onClick: () => setFoldersFirst((on) => on === false),
-            },
-          ]}
-          onClose={() => setSortMenu(null)}
-        />
-      )}
-
-      {/* Always mounted: it has to outlive `deleteTarget` long enough to
-          animate closed. */}
       <ConfirmDeleteModal
         target={
           deleteTarget && {

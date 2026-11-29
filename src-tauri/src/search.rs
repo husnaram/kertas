@@ -381,6 +381,46 @@ pub(crate) async fn list_titles(
     .await
 }
 
+/// Note titles, body snippets, and timestamps for every markdown note in the
+/// open vault, used by the middle notes list column.
+#[tauri::command]
+pub(crate) async fn list_note_previews(
+    window: tauri::WebviewWindow,
+) -> Result<Vec<crate::titles::NotePreview>, String> {
+    off_thread(move || {
+        let vault = vault_of(&window);
+        if locked(&vault.root).is_none() {
+            return Ok(Vec::new());
+        }
+        type StampJob = Box<dyn FnOnce() -> (Option<u64>, Option<u64>) + Send>;
+        let notes = vault.index.notes();
+        let jobs: Vec<StampJob> = notes
+            .iter()
+            .map(|note| {
+                let path = note.path.clone();
+                Box::new(move || match std::fs::metadata(&path) {
+                    Ok(meta) => (
+                        crate::tree::epoch_millis(meta.modified()),
+                        crate::tree::epoch_millis(meta.created()),
+                    ),
+                    Err(_) => (None, None),
+                }) as StampJob
+            })
+            .collect();
+        let times = crate::slow::run_all(jobs, crate::tree::PATIENCE.entry);
+
+        Ok(notes
+            .into_iter()
+            .zip(times)
+            .map(|(note, stamped)| {
+                let (modified, created) = stamped.unwrap_or((None, None));
+                crate::titles::preview_for(&note.path, &note.text, modified, created)
+            })
+            .collect())
+    })
+    .await
+}
+
 /// The lines of the open vault's notes that contain `query`, ignoring case -
 /// or that a regular expression matches, when `pattern` is set - best first.
 #[tauri::command]

@@ -1,9 +1,10 @@
-use crate::files::{create_unused, preferred_directory, safe_file_name};
+use crate::files::{copy_file_into, create_unused, preferred_directory, safe_file_name};
 use crate::state::{vault_of, within_vault, within_vault_to_write, Windows};
-use crate::tasks::off_thread;
+use crate::tasks::{off_thread, wait_for_picker};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::Manager;
+use tauri_plugin_dialog::DialogExt;
 
 /// The scheme a note's images and video are served over.
 ///
@@ -222,6 +223,93 @@ pub(crate) async fn write_media(
         crate::search::note_changes(&window, &[&path]);
 
         Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+}
+
+/// Opens a native image picker, copies any selected images outside `directory`
+/// into `directory` (the vault's `attachments/` folder), and returns their vault
+/// display paths so the frontend can insert relative markdown links.
+#[tauri::command]
+pub(crate) async fn pick_and_attach_images(
+    window: tauri::WebviewWindow,
+    directory: String,
+) -> Result<Vec<String>, String> {
+    let dialog_window = window.clone();
+    let picked = wait_for_picker(move |send| {
+        dialog_window
+            .dialog()
+            .file()
+            .set_title("Insert Image")
+            .add_filter(
+                "Images",
+                &["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif"],
+            )
+            .pick_files(move |files| {
+                let paths = files
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|fp| {
+                        let fallback = fp.to_string();
+                        fp.into_path().unwrap_or_else(|_| PathBuf::from(fallback))
+                    })
+                    .collect::<Vec<_>>();
+                send(Ok(paths));
+            });
+    })
+    .await?;
+
+    if picked.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    off_thread(move || {
+        let vault = vault_of(&window);
+        let root = crate::state::locked(&vault.root)
+            .clone()
+            .ok_or_else(|| "Open a folder first".to_string())?;
+
+        let attachments_dir = preferred_directory(Path::new(&directory));
+        let attachments_dir = within_vault_to_write(&vault, &attachments_dir)?;
+        fs::create_dir_all(&attachments_dir).map_err(|e| e.to_string())?;
+        let attachments_dir = within_vault(&vault, &attachments_dir)?;
+
+        let shown = vault.index.display_root();
+        let shown_root = if shown.as_os_str().is_empty() {
+            root.clone()
+        } else {
+            shown
+        };
+
+        let mut written_paths = Vec::new();
+        let mut display_paths = Vec::new();
+
+        for src in picked {
+            let resolved_src = src.canonicalize().map_err(|e| e.to_string())?;
+            let final_path = if resolved_src.parent() == Some(attachments_dir.as_path())
+                && within_vault(&vault, &resolved_src).is_ok()
+            {
+                resolved_src
+            } else {
+                let copied = copy_file_into(&resolved_src, &attachments_dir)?;
+                written_paths.push(copied.clone());
+                copied
+            };
+
+            let display = if let Ok(rel) = final_path.strip_prefix(&root) {
+                shown_root.join(rel)
+            } else {
+                final_path
+            };
+            display_paths.push(display.to_string_lossy().into_owned());
+        }
+
+        if !written_paths.is_empty() {
+            let refs: Vec<&Path> = written_paths.iter().map(PathBuf::as_path).collect();
+            crate::search::note_changes(&window, &refs);
+        }
+
+        Ok(display_paths)
     })
     .await
 }

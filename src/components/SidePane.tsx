@@ -1,12 +1,17 @@
 import { Ref } from "react";
 import { X } from "lucide-react";
 import { fileNameOf } from "@/lib/media";
+import { openerFor } from "@/lib/openers";
 import ChangedOnDisk from "./ChangedOnDisk";
 import RecoveredEdits from "./RecoveredEdits";
+import ImageViewerPane from "./ImageViewerPane";
+import PdfViewerPane from "./PdfViewerPane";
 
 interface SidePaneProps {
-  /** The note in the split. */
+  /** The note or attachment in the split. */
   path: string;
+  rootPath: string | null;
+  activeNoteDir?: string;
   isDirty: boolean;
   hasConflict: boolean;
   /** The note's file has gone from disk. */
@@ -25,13 +30,13 @@ interface SidePaneProps {
 }
 
 /**
- * The second pane, beside the first: one note, named across the top, with the
- * same two questions the main pane can be asked about it. It has no tabs - the
- * split is for looking at a note while writing in another, and closing it is
- * how the main pane gets the width back.
+ * The second pane, beside the first: a note, image, or PDF named across the
+ * top. Closing it returns full width to the main Column 3 pane.
  */
 export default function SidePane({
   path,
+  rootPath,
+  activeNoteDir,
   isDirty,
   hasConflict,
   isMissing,
@@ -46,6 +51,8 @@ export default function SidePane({
   onDiscard,
 }: SidePaneProps) {
   const name = fileNameOf(path);
+  const opener = openerFor(path);
+  const isEditor = opener !== "image" && opener !== "pdf";
 
   return (
     <section
@@ -56,7 +63,7 @@ export default function SidePane({
         <span className="truncate text-zinc-300" title={path}>
           {name}
         </span>
-        {isDirty && (
+        {isEditor && isDirty && (
           <span
             aria-label="Unsaved changes"
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--nuza-accent)]"
@@ -73,16 +80,30 @@ export default function SidePane({
         </button>
       </header>
 
-      <ChangedOnDisk
-        path={hasConflict || isMissing ? path : null}
-        missing={isMissing}
-        onReload={onReload}
-        onKeepMine={onKeepMine}
-        onDiscard={onDiscardMissing}
-      />
-      <RecoveredEdits path={hasRecovered ? path : null} onRestore={onRestore} onDiscard={onDiscard} />
+      {isEditor && (
+        <>
+          <ChangedOnDisk
+            path={hasConflict || isMissing ? path : null}
+            missing={isMissing}
+            onReload={onReload}
+            onKeepMine={onKeepMine}
+            onDiscard={onDiscardMissing}
+          />
+          <RecoveredEdits path={hasRecovered ? path : null} onRestore={onRestore} onDiscard={onDiscard} />
+        </>
+      )}
 
-      <div ref={containerRef} onContextMenu={onContextMenu} className="min-h-0 flex-1" />
+      {opener === "image" && (
+        <ImageViewerPane path={path} rootPath={rootPath} activeNoteDir={activeNoteDir} compact />
+      )}
+      {opener === "pdf" && (
+        <PdfViewerPane path={path} rootPath={rootPath} activeNoteDir={activeNoteDir} compact />
+      )}
+      <div
+        ref={containerRef}
+        onContextMenu={onContextMenu}
+        className={isEditor ? "min-h-0 flex-1" : "hidden"}
+      />
     </section>
   );
 }

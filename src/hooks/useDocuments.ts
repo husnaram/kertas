@@ -448,7 +448,7 @@ export function useDocuments({
    * invitation to invent an empty one.
    */
   const open = useCallback(
-    (path: string, content: string | null, anchor?: number) => {
+    (path: string, content: string | null, anchor?: number, quiet = false) => {
       const view = editor.current;
       if (!view) return;
 
@@ -489,8 +489,9 @@ export function useDocuments({
       reportStats(view.state);
       evict();
       // Opening a note is a request to write in it, so the caret goes there
-      // rather than leaving the sidebar holding focus.
-      view.focus();
+      // rather than leaving the sidebar holding focus (skipped when parking a
+      // hidden buffer behind an attachment viewer).
+      if (!quiet) view.focus();
     },
     [stateFor, reportStats, evict, closeSide, settleScroll]
   );

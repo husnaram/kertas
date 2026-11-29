@@ -10,6 +10,10 @@ export const MIN_SIDEBAR_WIDTH = 224;
 export const MAX_SIDEBAR_WIDTH = 480;
 const DEFAULT_SIDEBAR_WIDTH = 240;
 
+export const MIN_NOTES_WIDTH = 220;
+export const MAX_NOTES_WIDTH = 440;
+const DEFAULT_NOTES_WIDTH = 272;
+
 /** How long a width has to hold still before it is written to storage. */
 const PERSIST_DELAY_MS = 250;
 
@@ -23,6 +27,12 @@ const SIDEBAR: PanelLimits = {
   min: MIN_SIDEBAR_WIDTH,
   max: MAX_SIDEBAR_WIDTH,
   initial: DEFAULT_SIDEBAR_WIDTH,
+};
+
+const NOTES_LIST: PanelLimits = {
+  min: MIN_NOTES_WIDTH,
+  max: MAX_NOTES_WIDTH,
+  initial: DEFAULT_NOTES_WIDTH,
 };
 
 function clampTo(limits: PanelLimits, width: number) {
@@ -123,7 +133,12 @@ function useResizablePanel(side: PanelSide, storageKey: string, limits: PanelLim
   return { width, isResizing, startResize, resetWidth };
 }
 
-/** The file sidebar, docked on `side` - the right unless Settings says otherwise. */
+/** The left navigation rail, docked on `side`. */
 export function useResizableSidebar(side: PanelSide) {
   return useResizablePanel(side, "sidebarWidth", SIDEBAR);
+}
+
+/** The middle notes list column, adjacent to the navigation rail. */
+export function useResizableNotesList(side: PanelSide) {
+  return useResizablePanel(side, "notesListWidth", NOTES_LIST);
 }

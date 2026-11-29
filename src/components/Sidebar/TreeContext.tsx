@@ -33,6 +33,10 @@ export interface TreeActions {
    * folder did not answer, so its row can say so.
    */
   loadFolder: (path: string) => Promise<void>;
+  /** When true (3-column layout), the Folders tree shows directories only. */
+  directoriesOnly?: boolean;
+  /** Selects a folder row to populate Column 2 rather than toggling files inline. */
+  onSelectFolder?: (path: string) => void;
 }
 
 export const TreeContext = createContext<TreeActions | null>(null);
@@ -62,6 +66,8 @@ export interface TreeMarks {
   picked: ReadonlySet<string>;
   /** Notes' own titles, by path, when the tree shows those instead of file names. */
   titles: ReadonlyMap<string, string>;
+  /** Folder path currently filtering Column 2 when in Folder scope. */
+  activeFolderPath?: string | null;
 }
 
 export interface TreeMarkStore {
@@ -82,7 +88,8 @@ export function createTreeMarks(marks: TreeMarks): TreeMarkStore {
         next.renamingPath === current.renamingPath &&
         next.pendingCreate === current.pendingCreate &&
         next.picked === current.picked &&
-        next.titles === current.titles
+        next.titles === current.titles &&
+        next.activeFolderPath === current.activeFolderPath
       )
         return;
       current = next;

@@ -7,6 +7,11 @@ import EditorHeader from "./components/EditorHeader";
 import StatusBar from "./components/StatusBar";
 import WritingStats from "./components/WritingStats";
 import Sidebar, { SidebarHandle } from "./components/Sidebar";
+import NotesListPane, { type NotesListHandle } from "./components/NotesListPane";
+import type { SidebarView } from "./components/Sidebar/ViewSwitcher";
+import { readView } from "./components/Sidebar/ViewSwitcher";
+import ImageViewerPane from "./components/ImageViewerPane";
+import PdfViewerPane from "./components/PdfViewerPane";
 import SettingsModal from "./components/SettingsModal";
 import FileSearchPalette from "./components/FileSearchPalette";
 import SettingsPalette, { type PaletteCommand } from "./components/SettingsPalette";
@@ -37,7 +42,13 @@ import { useRecentFiles } from "./hooks/useRecentFiles";
 import { PinStore, forgetPins, movePins, readPins, togglePin } from "./lib/pins";
 import { useOutline } from "./hooks/useOutline";
 import { hasEmbeds, refreshEmbeds, setVaultFiles } from "./lib/markdown/embedIndex";
-import { type PanelSide, isPanelSide, useResizableSidebar } from "./hooks/useResizableSidebar";
+import { type PanelSide, isPanelSide, useResizableNotesList, useResizableSidebar } from "./hooks/useResizableSidebar";
+import { useNotePreviews } from "./hooks/useNotePreviews";
+import { useTags } from "./hooks/useTags";
+import { type NavScope } from "./lib/noteScope";
+import { NOTE_PATTERN } from "./lib/fileIndex";
+import { openerFor } from "./lib/openers";
+import { joinPath } from "./lib/fileTree";
 import { DEFAULT_VIM_BAR, type VimBarStyle, vimBarColors } from "./lib/vimBar";
 import { DEFAULT_TAB_SIZE, type TabSize, isTabSize, tabSizeExtension } from "./lib/tabSize";
 import { useSteadyColumn } from "./hooks/useSteadyColumn";
@@ -48,7 +59,15 @@ import { OpenTarget } from "./lib/launchTarget";
 import { wikiLinkText, wikiTargetFor } from "./lib/markdown/wikiLinks";
 import { copyText } from "./lib/clipboard";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { relativePath } from "./lib/media";
+import {
+  MEDIA_FOLDER,
+  announceAttachment,
+  encodeLinkTarget,
+  fileNameOf,
+  isImagePath,
+  pickAndAttachImages,
+  relativePath,
+} from "./lib/media";
 import { isWithin } from "./lib/path";
 import { revealLabel } from "./lib/platform";
 import { tabsToClose } from "./lib/tabLabels";
@@ -84,14 +103,15 @@ import {
   codeFontFamily,
 } from "./lib/fonts";
 
-/** Space between the editor and the sidebar, collapsed with the panel itself. */
-const SIDEBAR_GAP = 12;
 /** No notes pinned: one list for it, so the sidebar can tell nothing changed. */
 const NO_PINS: string[] = [];
 
 function App() {
   const [mode, setMode] = useState<string>("normal");
-  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
+  const [scope, setScope] = useState<NavScope>({ kind: "all" });
+  const [storedSidebarView, setStoredSidebarView] = usePersistedState<SidebarView>("sidebarView", "files");
+  const sidebarView = readView(storedSidebarView);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isQuickOpenOpen, setIsQuickOpenOpen] = useState(false);
   const [isQuickSettingsOpen, setIsQuickSettingsOpen] = useState(false);
@@ -133,9 +153,9 @@ function App() {
     else delete document.documentElement.dataset.zen;
   }, [zen]);
   const [compactMode, setCompactMode] = usePersistedState("compactMode", false);
-  // The sidebar is on the right unless moved.
-  const [storedSidebarSide, setSidebarSide] = usePersistedState<PanelSide>("sidebarSide", "right");
-  const sidebarSide: PanelSide = isPanelSide(storedSidebarSide) ? storedSidebarSide : "right";
+  // The navigation rail and notes list sit on the left unless moved.
+  const [storedSidebarSide, setSidebarSide] = usePersistedState<PanelSide>("sidebarSide", "left");
+  const sidebarSide: PanelSide = isPanelSide(storedSidebarSide) ? storedSidebarSide : "left";
   const [editorFont, setEditorFont] = usePersistedState("editorFont", DEFAULT_EDITOR_FONT);
   const [uiFont, setUiFont] = usePersistedState("uiFont", "");
   const [codeFont, setCodeFont] = usePersistedState("codeFont", "");
@@ -182,6 +202,7 @@ function App() {
   }, [compactMode]);
 
   const sidebarRef = useRef<SidebarHandle>(null);
+  const notesListRef = useRef<NotesListHandle>(null);
 
   const {
     recent: recentFiles,
@@ -211,6 +232,7 @@ function App() {
   const onFolderOpened = useCallback(
     (path: string) => {
       rememberVault(path);
+      setScope({ kind: "all" });
       setIsSidebarOpen(true);
     },
     [rememberVault]
@@ -320,12 +342,29 @@ function App() {
     resetAll: resetAllKeymaps,
   } = useKeymaps();
   const { width: sidebarWidth, isResizing, startResize, resetWidth } = useResizableSidebar(sidebarSide);
+  const {
+    width: notesListWidth,
+    isResizing: isResizingNotes,
+    startResize: startNotesResize,
+    resetWidth: resetNotesWidth,
+  } = useResizableNotesList(sidebarSide);
 
-  // The width the side panel takes up, for holding the note's column still
-  // while it slides in or out.
+  // The width the left navigation rail and middle notes list take up, for
+  // holding the note's column still while they slide in or out.
   const editorArea = useRef<HTMLDivElement>(null);
-  const panelSpace = isSidebarOpen && !zen && !singleNote ? sidebarWidth + SIDEBAR_GAP : 0;
-  useSteadyColumn(editorArea, panelSpace, !isResizing);
+  const panelSpace = isSidebarOpen && !zen && !singleNote ? sidebarWidth + notesListWidth : 0;
+  useSteadyColumn(editorArea, panelSpace, !isResizing && !isResizingNotes);
+
+  const currentOpener = openerFor(currentFile);
+  const isEditorMain = currentOpener !== "image" && currentOpener !== "pdf";
+
+  const tagsIndex = useTags(
+    currentFile,
+    rootPath ?? null,
+    fileIndex.notes,
+    !!rootPath && (sidebarView === "tags" || scope.kind === "tag")
+  );
+  const notePreviews = useNotePreviews(rootPath ?? null, fileIndex.notes, currentFile, dirtyPaths.size);
 
   // The open vault's pins, as one list per vault so the sidebar is only
   // handed a new one when they change.
@@ -536,6 +575,48 @@ function App() {
     [linkView, editorView, sideView, sideFile, rootPath, fileIndex.notes, currentFile]
   );
 
+  const insertAttachmentIntoView = useCallback(
+    (attachmentPath: string, targetView?: EditorView | null) => {
+      const view = targetView ?? (sideView?.hasFocus ? sideView : editorView);
+      if (!view || !rootPath) return;
+      const writingIn = view === sideView && sideFile ? sideFile : currentFile;
+      const baseDir = writingIn && isWithin(writingIn, rootPath) ? directoryOf(writingIn) : rootPath;
+      const target = encodeLinkTarget(relativePath(baseDir || rootPath, attachmentPath));
+      const name = fileNameOf(attachmentPath);
+      const markdown = isImagePath(attachmentPath) ? `![${name}](${target})` : `[${name}](${target})`;
+      const { from } = view.state.selection.main;
+      const onOwnLine = from === 0 || view.state.doc.sliceString(from - 1, from) === "\n";
+      const insert = `${onOwnLine ? "" : "\n"}${markdown}\n`;
+      view.dispatch({
+        changes: { from, insert },
+        selection: { anchor: from + insert.length },
+        scrollIntoView: true,
+        userEvent: "input",
+      });
+      view.focus();
+    },
+    [editorView, sideView, sideFile, rootPath, currentFile]
+  );
+
+  const insertImagesFromPicker = useCallback(
+    async (targetView?: EditorView | null) => {
+      if (!rootPath) {
+        report("Open a folder first to insert images");
+        return;
+      }
+      try {
+        const attached = await pickAndAttachImages(joinPath(rootPath, MEDIA_FOLDER));
+        for (const path of attached) {
+          announceAttachment(path);
+          if (isEditorMain || targetView) insertAttachmentIntoView(path, targetView);
+        }
+      } catch (error) {
+        report("Couldn't insert image", error);
+      }
+    },
+    [rootPath, isEditorMain, insertAttachmentIntoView]
+  );
+
   /**
    * A tab let go of outside the window: that note leaves this window for one
    * of its own, on the same vault, where it was dropped. The same thing "Move
@@ -573,7 +654,9 @@ function App() {
               ...(path !== currentFile
                 ? [{ label: "Open to the Side", onClick: () => void openToSide(path) }]
                 : []),
-              { label: "Move to New Window", onClick: () => void openInNewWindow(path, true) },
+              ...(NOTE_PATTERN.test(path)
+                ? [{ label: "Move to New Window", onClick: () => void openInNewWindow(path, true) }]
+                : []),
               {
                 label: "Reveal in Sidebar",
                 onClick: () => {
@@ -628,6 +711,10 @@ function App() {
                   setIsLinkPickerOpen(true);
                 },
               },
+              {
+                label: "Insert Image…",
+                onClick: () => void insertImagesFromPicker(view),
+              },
             ]
           : []),
         canAddFrontmatter(view)
@@ -637,7 +724,7 @@ function App() {
       if (fixes.length > 0) items[0] = { ...items[0], divided: true };
       return [...fixes, ...items];
     },
-    [rootPath, copySelection, pasteClipboard]
+    [rootPath, copySelection, pasteClipboard, insertImagesFromPicker]
   );
 
   /**
@@ -825,11 +912,12 @@ function App() {
       "open-folder": openFolder,
       "quick-open": () => setIsQuickOpenOpen((open) => !open),
       "search-files": () => {
-        // The panel has to be open - and un-`inert` - before its input can
-        // take focus, which is why the sidebar defers the focus itself.
+        // The columns have to be open - and un-`inert` - before the search input
+        // can take focus.
         setIsSidebarOpen(true);
-        sidebarRef.current?.focusSearch();
+        requestAnimationFrame(() => notesListRef.current?.focusSearch());
       },
+      "insert-image": () => void insertImagesFromPicker(),
       "new-window": () =>
         void invoke("open_new_window").catch((error) => report("Couldn't open a window", error)),
       "open-settings": () => setIsSettingsOpen((open) => !open),
@@ -886,6 +974,7 @@ function App() {
       zen,
       isQuickSettingsOpen,
       closeQuickSettings,
+      insertImagesFromPicker,
     ]
   );
 
@@ -996,216 +1085,256 @@ function App() {
       style={{ backgroundColor: "var(--nuza-bg-alpha)" }}
     >
       {zen && <ZenBar keys={formatBinding(keymapBindings["toggle-zen-mode"])} onExit={() => setZen(false)} />}
-      {/* Folded to nothing in zen mode rather than taken away, so it slides
-          shut and open again; `inert` keeps what is folded out of reach. */}
-      <div className="zen-fold print:hidden" data-folded={zen} inert={zen}>
-        <div className="min-h-0 overflow-hidden">
-          <EditorHeader
-            openPaths={openPaths}
-            currentFile={currentFile}
-            dirtyPaths={dirtyPaths}
-            missingPaths={missing}
-            onSelectTab={selectFile}
-            onCloseTab={closeFile}
-            onReorderTabs={reorderTabs}
-            onTabMenu={openTabMenu}
-            onTearOffTab={tearOffTab}
-            onOpenSettings={openSettings}
-            onSave={save}
-            onToggleSidebar={toggleSidebar}
-            single={singleNote}
-            recentPaths={recentFiles}
-            onOpenRecent={openNoteHere}
-          />
-        </div>
-      </div>
 
       <div
-        className={`flex-1 min-h-0 px-4 flex w-full relative z-20 print:block print:p-0 ${
-          sidebarSide === "left" ? "flex-row-reverse" : ""
+        className={`flex-1 min-h-0 flex w-full relative z-20 print:block print:p-0 ${
+          sidebarSide === "right" ? "flex-row-reverse" : ""
         }`}
       >
-        {/* The editor sits a shade below the surrounding chrome so the writing
-            surface reads as the deepest layer, with the sidebar and the bars
-            above it. Tinted rather than filled so window vibrancy still shows
-            through when transparency is on. */}
+        {/* Columns 1 & 2: Left Navigation Rail + Middle Notes List Pane. */}
         <div
-          ref={editorArea}
-          className="flex-1 min-w-0 h-full relative flex overflow-hidden rounded-t-lg bg-[var(--nuza-editor-tint)] transition-[background-color] duration-300 motion-reduce:transition-none print:block print:h-auto print:overflow-visible print:rounded-none print:bg-transparent"
-        >
-          <div className="relative flex min-w-0 flex-1 flex-col print:block">
-            {/* Above the text rather than over it: the note underneath is what
-              the choice is about, and covering it would be a poor way to ask. */}
-            <div className="contents print:hidden">
-              <ChangedOnDisk
-                path={conflicts.has(currentFile) || missing.has(currentFile) ? currentFile : null}
-                missing={missing.has(currentFile)}
-                onReload={() => void reloadFromDisk(currentFile)}
-                onKeepMine={() => void keepMine(currentFile)}
-                onDiscard={() => void discardMissing(currentFile)}
-              />
-              {/* Under the conflict bar, on the rare occasion both are up: the
-              one about what is happening now comes before the one about what
-              happened last time. */}
-              <RecoveredEdits
-                path={recovered.has(currentFile) ? currentFile : null}
-                onRestore={() => void restoreRecovered(currentFile)}
-                onDiscard={() => discardRecovered(currentFile)}
-              />
-            </div>
-            {/* CodeMirror mounts itself in here and owns the document from then
-              on. Nothing about the text passes back through React, which is
-              what keeps a keystroke from costing anything at the app level. */}
-            {/* The split's name bar takes this much from its pane, and this keeps
-                the first line of each at the same height. */}
-            {sideFile && <div className="h-8 shrink-0 print:hidden" aria-hidden />}
-            <div
-              ref={editorContainer}
-              data-own-keys={vimEnabled ? VIM_OWNED_KEYS : undefined}
-              onContextMenu={(event) => openEditorMenu(event, editorView)}
-              className="flex-1 min-h-0 print:h-auto"
-            />
-            {/* Only up while a tab is being dragged, so there is nothing
-                between the pointer and the text the rest of the time. */}
-            <SplitDropZone
-              activePath={currentFile}
-              hasSplit={!!sideFile}
-              onDrop={(path) => void openToSide(path)}
-            />
-            {sectionGuides && !zen && <SectionGuides outline={outline} onJump={onJumpToHeading} />}
-            <GettingStarted
-              onScratch={draftPaths.has(currentFile)}
-              hasVault={!!rootPath}
-              subscribeToStats={subscribeToStats}
-              bindings={keymapBindings}
-              onRun={runAction}
-            />
-          </div>
-
-          {/* The split: a second note beside the first, with its own editor. */}
-          {sideFile && (
-            <SidePane
-              path={sideFile}
-              isDirty={dirtyPaths.has(sideFile)}
-              hasConflict={conflicts.has(sideFile)}
-              isMissing={missing.has(sideFile)}
-              onDiscardMissing={() => void discardMissing(sideFile)}
-              hasRecovered={recovered.has(sideFile)}
-              containerRef={sideContainer}
-              onContextMenu={(event) => openEditorMenu(event, sideView)}
-              onClose={closeSide}
-              onReload={() => void reloadFromDisk(sideFile)}
-              onKeepMine={() => void keepMine(sideFile)}
-              onRestore={() => void restoreRecovered(sideFile)}
-              onDiscard={() => discardRecovered(sideFile)}
-            />
-          )}
-
-          {tabMenu && (
-            <ContextMenu
-              x={tabMenu.x}
-              y={tabMenu.y}
-              items={tabMenuItems(tabMenu.path)}
-              onClose={closeTabMenu}
-            />
-          )}
-
-          {editorMenu && (
-            <ContextMenu
-              x={editorMenu.x}
-              y={editorMenu.y}
-              items={editorMenuItems(editorMenu.view, editorMenu.spelling)}
-              onClose={closeEditorMenu}
-            />
-          )}
-        </div>
-
-        {/*
-          The sidebar stays mounted so it can animate closed as well as open;
-          `inert` keeps the collapsed copy out of tab order and off screen
-          readers. The gap between editor and sidebar lives in here too, so it
-          collapses along with the panel instead of leaving a dead strip. On
-          the left it is held against the note's side of the fold, so it
-          slides out past the window's edge rather than being cut off.
-        */}
-        <div
-          className={`h-full shrink-0 overflow-hidden print:hidden ${isResizing ? "" : "sidebar-transition"} ${
-            sidebarSide === "left" ? "flex justify-end" : ""
+          className={`h-full shrink-0 overflow-hidden print:hidden ${
+            isResizing || isResizingNotes ? "" : "sidebar-transition"
           }`}
-          style={{ width: isSidebarOpen && !zen && !singleNote ? sidebarWidth + SIDEBAR_GAP : 0 }}
+          style={{ width: isSidebarOpen && !zen && !singleNote ? sidebarWidth + notesListWidth : 0 }}
           inert={!isSidebarOpen || zen || singleNote}
         >
           <div
-            className="h-full shrink-0"
-            style={{
-              width: sidebarWidth + SIDEBAR_GAP,
-              [sidebarSide === "right" ? "paddingLeft" : "paddingRight"]: SIDEBAR_GAP,
-            }}
+            className={`flex h-full shrink-0 ${sidebarSide === "right" ? "flex-row-reverse" : ""}`}
+            style={{ width: sidebarWidth + notesListWidth }}
           >
-            <Sidebar
-              ref={sidebarRef}
-              data={folderData}
-              searchTree={fileIndex.tree}
-              notes={fileIndex.notes}
-              onLoadFolder={loadFolder}
+            <div className="h-full shrink-0" style={{ width: sidebarWidth }}>
+              <Sidebar
+                ref={sidebarRef}
+                data={folderData}
+                notes={fileIndex.notes}
+                onLoadFolder={loadFolder}
+                rootPath={rootPath}
+                scope={scope}
+                onScopeChange={setScope}
+                view={sidebarView}
+                onViewChange={setStoredSidebarView}
+                tags={tagsIndex}
+                onFocusSearch={() => requestAnimationFrame(() => notesListRef.current?.focusSearch())}
+                onOpenFolder={openFolder}
+                onFileSelect={selectFile}
+                onOpenToSide={(path) => void openToSide(path)}
+                onOpenInWindow={(path) => void openInNewWindow(path)}
+                onOpenAt={(path, line, column) => void openAt(path, line, column)}
+                currentFile={currentFile}
+                onCreateFile={createFile}
+                onCreateFolder={createFolder}
+                onRename={renameEntry}
+                onDuplicate={duplicateEntry}
+                onCopy={copyEntry}
+                pinned={vaultPins}
+                onTogglePin={togglePinned}
+                onDelete={deleteEntry}
+                onMove={moveEntry}
+                onAttachFiles={attachFiles}
+                vaults={vaults}
+                onSelectVault={openVault}
+                onRenameVault={renameVault}
+                onForgetVault={forgetVault}
+                onResizeStart={startResize}
+                onResizeReset={resetWidth}
+                isResizing={isResizing}
+                side={sidebarSide}
+                outline={outline}
+                onJumpToHeading={onJumpToHeading}
+                vimEnabled={vimEnabled}
+                onReturnFocus={returnFocusToEditor}
+              />
+            </div>
+
+            <NotesListPane
+              ref={notesListRef}
+              scope={scope}
               rootPath={rootPath}
-              onOpenFolder={openFolder}
-              onFileSelect={selectFile}
+              files={fileIndex.files}
+              previews={notePreviews}
+              pinned={vaultPins}
+              tagsIndex={tagsIndex}
+              currentFile={currentFile}
+              dirtyPaths={dirtyPaths}
+              searchShortcut={formatBinding(keymapBindings["search-files"])}
+              onSelectFile={(path) => void selectFile(path)}
               onOpenToSide={(path) => void openToSide(path)}
               onOpenInWindow={(path) => void openInNewWindow(path)}
-              onOpenAt={(path, line, column) => void openAt(path, line, column)}
-              currentFile={currentFile}
-              onCreateFile={createFile}
-              onCreateFolder={createFolder}
+              onTogglePin={togglePinned}
+              onCreateNote={(dir) => void createNote(dir)}
+              onAttachImages={() => void insertImagesFromPicker()}
+              onAttachFiles={attachFiles}
+              onInsertAttachment={isEditorMain ? (path) => insertAttachmentIntoView(path) : undefined}
               onRename={renameEntry}
               onDuplicate={duplicateEntry}
-              onCopy={copyEntry}
-              pinned={vaultPins}
-              onTogglePin={togglePinned}
-              recentPaths={recentFiles}
-              searchShortcut={formatBinding(keymapBindings["search-files"])}
-              showTitles={noteTitles}
               onDelete={deleteEntry}
-              onMove={moveEntry}
-              onAttachFiles={attachFiles}
-              vaults={vaults}
-              onSelectVault={openVault}
-              onRenameVault={renameVault}
-              onForgetVault={forgetVault}
-              onResizeStart={startResize}
-              onResizeReset={resetWidth}
-              isResizing={isResizing}
+              width={notesListWidth}
               side={sidebarSide}
-              outline={outline}
-              onJumpToHeading={onJumpToHeading}
-              vimEnabled={vimEnabled}
+              isResizing={isResizingNotes}
+              onResizeStart={startNotesResize}
+              onResizeReset={resetNotesWidth}
               onReturnFocus={returnFocusToEditor}
             />
           </div>
         </div>
-      </div>
 
-      {/* The Vim bar earns its place for someone who is tracking a mode;
-          without Vim there is no mode to track, so the footer steps back to
-          what a writer actually wants from it. */}
-      <div className="zen-fold print:hidden" data-folded={zen} inert={zen}>
-        <div className="min-h-0 overflow-hidden">
-          {vimEnabled ? (
-            <StatusBar
-              mode={mode}
-              currentFile={currentFile}
-              subscribeToStats={subscribeToStats}
-              notePath={notePath}
-              saved={!dirtyPaths.has(currentFile)}
-              colors={vimBarPalette}
-            />
-          ) : (
-            <WritingStats
-              subscribeToStats={subscribeToStats}
-              notePath={notePath}
-              saved={!dirtyPaths.has(currentFile)}
-            />
-          )}
+        {/* Column 3: Self-contained Workspace (TabBar inside Column 3, Editor/Viewers, Split, Footer). */}
+        <div className="flex min-w-0 flex-1 flex-col print:block">
+          <div className="zen-fold print:hidden" data-folded={zen} inert={zen}>
+            <div className="min-h-0 overflow-hidden">
+              <EditorHeader
+                openPaths={openPaths}
+                currentFile={currentFile}
+                dirtyPaths={dirtyPaths}
+                missingPaths={missing}
+                onSelectTab={selectFile}
+                onCloseTab={closeFile}
+                onReorderTabs={reorderTabs}
+                onTabMenu={openTabMenu}
+                onTearOffTab={tearOffTab}
+                onOpenSettings={openSettings}
+                onSave={save}
+                onToggleSidebar={toggleSidebar}
+                single={singleNote}
+                showTrafficLightPadding={!isSidebarOpen || singleNote || sidebarSide === "right"}
+                recentPaths={recentFiles}
+                onOpenRecent={openNoteHere}
+              />
+            </div>
+          </div>
+
+          <div
+            ref={editorArea}
+            className="flex-1 min-h-0 relative flex overflow-hidden bg-[var(--nuza-editor-tint)] transition-[background-color] duration-300 motion-reduce:transition-none print:block print:h-auto print:overflow-visible print:rounded-none print:bg-transparent"
+          >
+            <div className="relative flex min-w-0 flex-1 flex-col print:block">
+              {isEditorMain && (
+                <div className="contents print:hidden">
+                  <ChangedOnDisk
+                    path={conflicts.has(currentFile) || missing.has(currentFile) ? currentFile : null}
+                    missing={missing.has(currentFile)}
+                    onReload={() => void reloadFromDisk(currentFile)}
+                    onKeepMine={() => void keepMine(currentFile)}
+                    onDiscard={() => void discardMissing(currentFile)}
+                  />
+                  <RecoveredEdits
+                    path={recovered.has(currentFile) ? currentFile : null}
+                    onRestore={() => void restoreRecovered(currentFile)}
+                    onDiscard={() => discardRecovered(currentFile)}
+                  />
+                </div>
+              )}
+              {sideFile && isEditorMain && <div className="h-8 shrink-0 print:hidden" aria-hidden />}
+
+              {currentOpener === "image" && (
+                <ImageViewerPane
+                  path={currentFile}
+                  rootPath={rootPath}
+                  activeNoteDir={directoryOf(currentFile)}
+                  onOpenToSide={(path) => void openToSide(path)}
+                />
+              )}
+              {currentOpener === "pdf" && (
+                <PdfViewerPane
+                  path={currentFile}
+                  rootPath={rootPath}
+                  activeNoteDir={directoryOf(currentFile)}
+                  onOpenToSide={(path) => void openToSide(path)}
+                />
+              )}
+
+              <div
+                ref={editorContainer}
+                data-own-keys={vimEnabled ? VIM_OWNED_KEYS : undefined}
+                onContextMenu={(event) => openEditorMenu(event, editorView)}
+                className={isEditorMain ? "flex-1 min-h-0 print:h-auto" : "hidden"}
+              />
+
+              <SplitDropZone
+                activePath={currentFile}
+                hasSplit={!!sideFile}
+                onDrop={(path) => void openToSide(path)}
+              />
+              {isEditorMain && sectionGuides && !zen && (
+                <SectionGuides outline={outline} onJump={onJumpToHeading} />
+              )}
+              {isEditorMain && (
+                <GettingStarted
+                  onScratch={draftPaths.has(currentFile)}
+                  hasVault={!!rootPath}
+                  subscribeToStats={subscribeToStats}
+                  bindings={keymapBindings}
+                  onRun={runAction}
+                />
+              )}
+            </div>
+
+            {sideFile && (
+              <SidePane
+                path={sideFile}
+                rootPath={rootPath}
+                activeNoteDir={
+                  isEditorMain && rootPath && isWithin(currentFile, rootPath)
+                    ? directoryOf(currentFile)
+                    : undefined
+                }
+                isDirty={dirtyPaths.has(sideFile)}
+                hasConflict={conflicts.has(sideFile)}
+                isMissing={missing.has(sideFile)}
+                onDiscardMissing={() => void discardMissing(sideFile)}
+                hasRecovered={recovered.has(sideFile)}
+                containerRef={sideContainer}
+                onContextMenu={(event) => openEditorMenu(event, sideView)}
+                onClose={closeSide}
+                onReload={() => void reloadFromDisk(sideFile)}
+                onKeepMine={() => void keepMine(sideFile)}
+                onRestore={() => void restoreRecovered(sideFile)}
+                onDiscard={() => discardRecovered(sideFile)}
+              />
+            )}
+
+            {tabMenu && (
+              <ContextMenu
+                x={tabMenu.x}
+                y={tabMenu.y}
+                items={tabMenuItems(tabMenu.path)}
+                onClose={closeTabMenu}
+              />
+            )}
+
+            {editorMenu && (
+              <ContextMenu
+                x={editorMenu.x}
+                y={editorMenu.y}
+                items={editorMenuItems(editorMenu.view, editorMenu.spelling)}
+                onClose={closeEditorMenu}
+              />
+            )}
+          </div>
+
+          <div className="zen-fold print:hidden" data-folded={zen} inert={zen}>
+            <div className="min-h-0 overflow-hidden">
+              {vimEnabled ? (
+                <StatusBar
+                  mode={mode}
+                  currentFile={currentFile}
+                  subscribeToStats={subscribeToStats}
+                  notePath={notePath}
+                  saved={!dirtyPaths.has(currentFile)}
+                  colors={vimBarPalette}
+                  viewerKind={!isEditorMain ? (currentOpener === "pdf" ? "pdf" : "image") : null}
+                />
+              ) : (
+                <WritingStats
+                  subscribeToStats={subscribeToStats}
+                  notePath={notePath}
+                  saved={!dirtyPaths.has(currentFile)}
+                  viewerKind={!isEditorMain ? (currentOpener === "pdf" ? "pdf" : "image") : null}
+                />
+              )}
+            </div>
+          </div>
         </div>
       </div>
 

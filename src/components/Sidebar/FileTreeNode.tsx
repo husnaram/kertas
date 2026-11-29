@@ -70,26 +70,20 @@ function FileTreeNode({ entry }: { entry: FileEntry }) {
     moveEntry,
     attachFiles,
     loadFolder,
+    directoriesOnly,
+    onSelectFolder,
     marks,
   } = useTreeContext();
 
   const detailsRef = useRef<HTMLDetailsElement>(null);
-  /**
-   * Whether this folder's contents have been drawn. Not until it is first
-   * opened: a closed folder still used to render every row beneath it, so a
-   * large vault drew thousands of rows nobody had asked to see. Once drawn
-   * they stay, so closing and reopening a folder costs nothing.
-   */
   const [contentsShown, setContentsShown] = useState(false);
-  /**
-   * Whether what is inside this folder is being read, or could not be. A folder
-   * is only read when it is opened, so a vault of any size opens at once; and a
-   * folder that did not answer is asked again the next time it is opened.
-   */
   const [reading, setReading] = useState<"idle" | "loading" | "failed">("idle");
   const isRenaming = useTreeMark((marks) => marks.renamingPath === entry.path);
   const isCurrent = useTreeMark((marks) => marks.currentFile === entry.path);
   const isSelected = useTreeMark((marks) => marks.selectedPath === entry.path);
+  const isActiveFolder = useTreeMark(
+    (marks) => entry.isDirectory && !!marks.activeFolderPath && marks.activeFolderPath === entry.path
+  );
   const isPicked = useTreeMark((marks) => marks.picked.has(entry.path));
   /** The note's own title, when the tree is showing titles and it has one. */
   const title = useTreeMark((marks) => (entry.isDirectory ? undefined : marks.titles.get(entry.path)));
@@ -194,6 +188,10 @@ function FileTreeNode({ entry }: { entry: FileEntry }) {
     else for (const path of dragging) moveEntry(path, dropTarget);
   }
 
+  if (directoriesOnly && !entry.isDirectory) return null;
+
+  const visibleChildren = entry.children?.filter((child) => !directoriesOnly || child.isDirectory);
+
   if (entry.isDirectory) {
     return (
       <li>
@@ -239,10 +237,23 @@ function FileTreeNode({ entry }: { entry: FileEntry }) {
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            // A mod- or shift-click picks the folder, which the tree sees; it
-            // does not also open or shut it.
+            // A mod- or shift-click picks the folder; otherwise in 3-column mode
+            // clicking the label selects the folder for Column 2 while clicking
+            // the chevron (or double-clicking) toggles nested subfolders.
             onClick={(e) => {
-              if (isPicking(e)) e.preventDefault();
+              if (isPicking(e)) {
+                e.preventDefault();
+                return;
+              }
+              if (onSelectFolder && !(e.target as Element | null)?.closest("[data-folder-chevron]")) {
+                e.preventDefault();
+                onSelectFolder(entry.path);
+              }
+            }}
+            onDoubleClick={() => {
+              if (onSelectFolder && detailsRef.current) {
+                detailsRef.current.open = !detailsRef.current.open;
+              }
             }}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -250,11 +261,16 @@ function FileTreeNode({ entry }: { entry: FileEntry }) {
               openContextMenu(e, entry);
             }}
             className={`flex cursor-pointer list-none items-center gap-1.5 rounded-md px-2 py-1.5 text-sm transition-colors compact:py-0.5 hover:bg-zinc-800/25 hover:text-white focus:outline-none focus:ring-1 focus:ring-inset focus:ring-zinc-500 [-webkit-user-drag:element] [&::-webkit-details-marker]:hidden ${
-              // Selected, so where the header's New File and New Folder go.
-              isSelected || isPicked ? "bg-white/5 text-zinc-100 group-focus-within/tree:bg-white/10" : ""
+              isActiveFolder
+                ? "bg-white/10 text-zinc-100"
+                : isSelected || isPicked
+                  ? "bg-white/5 text-zinc-100 group-focus-within/tree:bg-white/10"
+                  : ""
             } ${isDraggedOver ? "bg-zinc-700/50 outline outline-1 outline-zinc-500" : ""} ${isBeingDragged ? "opacity-40" : ""}`}
           >
-            <ChevronRight className="cm-tree-chevron h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform" />
+            <span data-folder-chevron className="flex items-center justify-center rounded p-0.5 hover:bg-zinc-700/50">
+              <ChevronRight className="cm-tree-chevron h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform" />
+            </span>
             <Folder className="cm-tree-folder h-4 w-4 shrink-0 text-[var(--nuza-accent)]" />
             <FolderOpen className="cm-tree-folder-open hidden h-4 w-4 shrink-0 text-[var(--nuza-accent)]" />
 
@@ -272,22 +288,24 @@ function FileTreeNode({ entry }: { entry: FileEntry }) {
             {entry.unavailable && <Unavailable />}
           </summary>
 
-          <ul className="ml-5 cursor-pointer border-l border-zinc-700 pl-3">
-            {showCreateRow && (
-              <NewEntryRow type={creating!} onSubmit={submitCreate} onCancel={cancelCreate} />
-            )}
-            {contentsShown &&
-              entry.children?.map((child) => <MemoisedFileTreeNode key={child.path} entry={child} />)}
-            {contentsShown && !entry.children && reading !== "failed" && (
-              <li className="px-2 py-1 text-xs text-zinc-600">Loading</li>
-            )}
-            {reading === "failed" && !entry.children && (
-              <li className="flex items-center gap-1.5 px-2 py-1 text-xs text-zinc-500">
-                <CloudOff className="h-3 w-3 shrink-0" />
-                Not available right now. Close and open the folder to try again.
-              </li>
-            )}
-          </ul>
+          {(showCreateRow || !visibleChildren || visibleChildren.length > 0 || reading === "failed") && (
+            <ul className="ml-5 cursor-pointer border-l border-zinc-700 pl-3">
+              {showCreateRow && (
+                <NewEntryRow type={creating!} onSubmit={submitCreate} onCancel={cancelCreate} />
+              )}
+              {contentsShown &&
+                visibleChildren?.map((child) => <MemoisedFileTreeNode key={child.path} entry={child} />)}
+              {contentsShown && !entry.children && reading !== "failed" && (
+                <li className="px-2 py-1 text-xs text-zinc-600">Loading</li>
+              )}
+              {reading === "failed" && !entry.children && (
+                <li className="flex items-center gap-1.5 px-2 py-1 text-xs text-zinc-500">
+                  <CloudOff className="h-3 w-3 shrink-0" />
+                  Not available right now. Close and open the folder to try again.
+                </li>
+              )}
+            </ul>
+          )}
         </details>
       </li>
     );

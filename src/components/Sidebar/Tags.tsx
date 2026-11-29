@@ -6,18 +6,17 @@ import { FileIcon } from "@/lib/utils";
 interface TagsProps {
   index: TagIndex;
   onOpen: (path: string, line: number) => void;
+  selectedTag?: string | null;
+  onSelectTag?: (tag: string) => void;
 }
 
 /**
- * Every `#tag` in the vault: each a row with the number of notes it is in,
- * and choosing one lists those notes - each opening at the line the tag is on.
- *
- * The tags are not read at all until this is the view being shown: it means
- * reading every note in the vault, which is not worth doing for a list nobody
- * is looking at.
+ * Every `#tag` in the vault: each a row with the number of notes it is in.
+ * When `onSelectTag` is wired (3-column layout), clicking selects the tag to
+ * populate Column 2; otherwise it expands the notes inline.
  */
-export default function Tags({ index, onOpen }: TagsProps) {
-  // The tag whose notes are showing, by name - one at a time keeps the list short.
+export default function Tags({ index, onOpen, selectedTag = null, onSelectTag }: TagsProps) {
+  // Fallback expanded state when used outside Column 2 filtering.
   const [chosen, setChosen] = useState<string | null>(null);
 
   return (
@@ -27,14 +26,23 @@ export default function Tags({ index, onOpen }: TagsProps) {
       ) : (
         <ul>
           {index.tags.map((tag) => {
-            const open = chosen === tag.name;
+            const active = selectedTag === tag.name;
+            const open = !onSelectTag && chosen === tag.name;
             return (
               <li key={tag.name}>
                 <button
                   type="button"
-                  onClick={() => setChosen(open ? null : tag.name)}
-                  aria-expanded={open}
-                  className="flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-zinc-400 transition-colors hover:bg-zinc-800/50 hover:text-zinc-200 compact:py-0.5"
+                  onClick={() => {
+                    if (onSelectTag) onSelectTag(tag.name);
+                    else setChosen(open ? null : tag.name);
+                  }}
+                  aria-current={active ? "true" : undefined}
+                  aria-expanded={onSelectTag ? undefined : open}
+                  className={`flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs transition-colors compact:py-0.5 ${
+                    active
+                      ? "bg-white/10 text-zinc-100"
+                      : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200"
+                  }`}
                 >
                   <span className="truncate">
                     <span className="text-[var(--nuza-accent)]">#</span>

@@ -16,9 +16,11 @@ interface WritingStatsProps {
   notePath: string | null;
   /** Whether the note has nothing unsaved in it. */
   saved: boolean;
+  /** Non-null when Column 3 is showing an image or PDF instead of an editor buffer. */
+  viewerKind?: "image" | "pdf" | null;
 }
 
-function WritingStats({ subscribeToStats, notePath, saved }: WritingStatsProps) {
+function WritingStats({ subscribeToStats, notePath, saved, viewerKind = null }: WritingStatsProps) {
   const { words, characters, paragraphs } = useDocumentStats(subscribeToStats);
   const { shows, menu, menuItems, openMenu, closeMenu } = useStatusItems(OFFERED);
 
@@ -50,14 +52,20 @@ function WritingStats({ subscribeToStats, notePath, saved }: WritingStatsProps) 
           <NoteAge path={notePath} saved={saved} />
         </span>
       )}
-      {counts.map(([value, noun]) => (
-        <span key={noun} className={`tabular-nums ${hiddenWhenNarrow[noun]}`}>
-          {value.toLocaleString()} {noun}
-          {value === 1 ? "" : "s"}
-        </span>
-      ))}
-      {shows("reading") && (
-        <span className="tabular-nums @max-[300px]:hidden">{readingMinutes(words)} min read</span>
+      {viewerKind ? (
+        <span>{viewerKind === "pdf" ? "PDF viewer" : "Image viewer"}</span>
+      ) : (
+        <>
+          {counts.map(([value, noun]) => (
+            <span key={noun} className={`tabular-nums ${hiddenWhenNarrow[noun]}`}>
+              {value.toLocaleString()} {noun}
+              {value === 1 ? "" : "s"}
+            </span>
+          ))}
+          {shows("reading") && (
+            <span className="tabular-nums @max-[300px]:hidden">{readingMinutes(words)} min read</span>
+          )}
+        </>
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={closeMenu} />}
     </div>

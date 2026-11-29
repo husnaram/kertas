@@ -20,6 +20,7 @@ export type KeymapAction =
   | "toggle-bold"
   | "toggle-italic"
   | "insert-link"
+  | "insert-image"
   | "print-note"
   | "next-heading"
   | "previous-heading"
@@ -170,6 +171,12 @@ export const KEYMAP_ACTIONS: KeymapDefinition[] = [
     label: "Insert Link",
     description: "Turn the selection into a link",
     defaultBinding: "mod+shift+k",
+  },
+  {
+    id: "insert-image",
+    label: "Insert Image",
+    description: "Pick an image to attach and link in the current note",
+    defaultBinding: "mod+shift+a",
   },
   {
     // Not mod+p, which finds a file - the one shortcut nuza users reach for

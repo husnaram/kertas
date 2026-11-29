@@ -29,8 +29,7 @@ import { ClosedTab, placeAt, rememberClosed } from "@/lib/closedTabs";
 import { moveTab } from "@/lib/tabOrder";
 import { OpenTarget, planOpen } from "@/lib/launchTarget";
 import { jumpToHeading } from "@/lib/markdown/headings";
-import { showLightbox } from "@/lib/markdown/lightbox";
-import { mediaSource } from "@/lib/markdown/sources";
+import { LOCAL_FILE_EVENT } from "@/lib/markdown";
 import { isNotText, openerFor } from "@/lib/openers";
 import { untitledName } from "@/lib/noteName";
 import { EMPTY_TRAIL, Trail, forgetPlaces, leave, renamePlaces, step } from "@/lib/navigation";
@@ -448,21 +447,30 @@ export function useFileOperations({
 
         const { open, current } = tabsToRestore(session, present, focus);
         if (!current) throw new Error("nothing to reopen");
-        const content = await invoke<string>("read_file", { path: current });
-        if (overtaken()) return;
+        const opener = openerFor(current);
+        if (opener === "image" || opener === "pdf") {
+          savedCarets.current = { ...session.carets };
+          recentRef.current = [current, ...open.filter((path) => path !== current)];
+          setOpenPaths(open);
+          setCurrentFile(current);
+          restored = true;
+        } else {
+          const content = await invoke<string>("read_file", { path: current });
+          if (overtaken()) return;
 
-        savedCarets.current = { ...session.carets };
+          savedCarets.current = { ...session.carets };
 
-        recentRef.current = [current, ...open.filter((path) => path !== current)];
-        setOpenPaths(open);
-        setCurrentFile(current);
-        openDocument(current, content, savedCarets.current[current]);
-        restored = true;
+          recentRef.current = [current, ...open.filter((path) => path !== current)];
+          setOpenPaths(open);
+          setCurrentFile(current);
+          openDocument(current, content, savedCarets.current[current]);
+          restored = true;
 
-        // The likeliest note to have edits waiting is the one that was open
-        // when the app went away, and this is the path it comes back through -
-        // it never goes near `selectFile`.
-        void offerRecovered(current, content);
+          // The likeliest note to have edits waiting is the one that was open
+          // when the app went away, and this is the path it comes back through -
+          // it never goes near `selectFile`.
+          void offerRecovered(current, content);
+        }
       } catch {
         // Nothing to reopen, or the note in front could not be read.
       }
@@ -984,19 +992,26 @@ export function useFileOperations({
   const selectFile = useCallback(
     async (path: string) => {
       try {
-        // A picture or a document is not a note to put in a tab: one is shown
-        // where it is, the other handed to whatever the system opens it with.
-        // A file already open as text stays text, however it is named.
-        if (!isDocumentOpen(path)) {
-          const opener = openerFor(path);
-          if (opener === "image") {
-            showLightbox(mediaSource(path), fileNameOf(path));
+        const opener = isDocumentOpen(path) ? "editor" : openerFor(path);
+        if (opener === "system") {
+          await invoke("open_with_system", { path });
+          return;
+        }
+        if (opener === "image" || opener === "pdf") {
+          const mine = ++selectionRef.current;
+          if (path === currentFileRef.current) return;
+          const present = await invoke<string[]>("existing_files", { paths: [path] }).catch(() => [path]);
+          if (mine !== selectionRef.current) return;
+          if (!present.length) {
+            report(`"${fileNameOf(path)}" was not found on disk`);
             return;
           }
-          if (opener === "system") {
-            await invoke("open_with_system", { path });
-            return;
-          }
+          leavePlace();
+          setSideFile((side) => (side === path ? null : side));
+          setCurrentFile(path);
+          setOpenPaths((paths) => (paths.includes(path) ? paths : [...paths, path]));
+          recentRef.current = [path, ...recentRef.current.filter((p) => p !== path)];
+          return;
         }
 
         // Taken before anything else, so that going back to the note already
@@ -1057,15 +1072,37 @@ export function useFileOperations({
   const openToSide = useCallback(
     async (path: string) => {
       try {
-        // There is no putting a picture or a PDF in the split: it opens the
-        // way it would from anywhere else.
-        if (!isDocumentOpen(path) && openerFor(path) !== "editor") {
+        const opener = isDocumentOpen(path) ? "editor" : openerFor(path);
+        if (opener === "system") {
           await selectFile(path);
+          return;
+        }
+        if (path === currentFileRef.current) return;
+
+        if (opener === "image" || opener === "pdf") {
+          const mine = ++sideSelectionRef.current;
+          const present = await invoke<string[]>("existing_files", { paths: [path] }).catch(() => [path]);
+          if (mine !== sideSelectionRef.current || path === currentFileRef.current) return;
+          if (!present.length) {
+            report(`"${fileNameOf(path)}" was not found on disk`);
+            return;
+          }
+          closeSideDocument();
+          setSideFile(path);
+          setOpenPaths((paths) => paths.filter((p) => p !== path));
+          recentRef.current = recentRef.current.filter((p) => p !== path);
           return;
         }
 
         const mine = ++sideSelectionRef.current;
         if (path === currentFileRef.current) return;
+
+        // If a viewer tab is currently active in the main pane while CodeMirror
+        // still holds `path` underneath, park `path` quietly so `openSideDocument`
+        // can mount it in the split without conflict.
+        if (path === showingDocument()) {
+          openDocument(UNTITLED_FILE, readScratch()[UNTITLED_FILE] ?? "", undefined, true);
+        }
 
         const firstRead = !isDocumentOpen(path);
         const isDraft = draftPathsRef.current.has(path);
@@ -1087,7 +1124,15 @@ export function useFileOperations({
         report(`Couldn't open "${fileNameOf(path)}"`, error);
       }
     },
-    [isDocumentOpen, openSideDocument, offerRecovered, selectFile]
+    [
+      isDocumentOpen,
+      openDocument,
+      showingDocument,
+      closeSideDocument,
+      openSideDocument,
+      offerRecovered,
+      selectFile,
+    ]
   );
 
   const closeSide = useCallback(() => {
@@ -1628,6 +1673,16 @@ export function useFileOperations({
     window.addEventListener(WIKI_LINK_EVENT, follow);
     return () => window.removeEventListener(WIKI_LINK_EVENT, follow);
   }, [selectFile, createFile, showingDocument, editorView, leavePlace]);
+
+  useEffect(() => {
+    function openLocal(event: Event) {
+      const { path } = (event as CustomEvent<{ path: string }>).detail;
+      if (path) void selectFile(path);
+    }
+
+    window.addEventListener(LOCAL_FILE_EVENT, openLocal);
+    return () => window.removeEventListener(LOCAL_FILE_EVENT, openLocal);
+  }, [selectFile]);
 
   /**
    * Opens what `nuza <path>` asked for: a folder as the vault, or a note in

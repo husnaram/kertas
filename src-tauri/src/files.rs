@@ -770,6 +770,32 @@ pub(crate) async fn read_file(
     .await
 }
 
+/// Upper bound on binary attachment reads handed directly over IPC (128 MB).
+pub(crate) const MAX_BINARY_BYTES: u64 = 128 * 1024 * 1024;
+
+/// Reads a vault file as raw bytes (used by the PDF viewer) after checking
+/// vault boundaries and size limits.
+#[tauri::command]
+pub(crate) async fn read_file_bytes(
+    window: tauri::WebviewWindow,
+    path: String,
+) -> Result<tauri::ipc::Response, String> {
+    off_thread(move || {
+        let vault = vault_of(&window);
+        let resolved = within_vault(&vault, Path::new(&path))?;
+        let meta = fs::metadata(&resolved).map_err(|e| e.to_string())?;
+        if !meta.is_file() {
+            return Err("Not a file".to_string());
+        }
+        if meta.len() > MAX_BINARY_BYTES {
+            return Err("File is too large to preview in the app".to_string());
+        }
+        let bytes = fs::read(&resolved).map_err(|e| e.to_string())?;
+        Ok(tauri::ipc::Response::new(bytes))
+    })
+    .await
+}
+
 /// Writes `bytes` to `path` without ever leaving what is already there half
 /// replaced.
 ///
