@@ -61,6 +61,7 @@ interface NotesListPaneProps {
   tagsIndex: TagIndex;
   currentFile: string;
   dirtyPaths: ReadonlySet<string>;
+  useNoteTitles?: boolean;
   searchShortcut?: string;
   onSelectFile: (path: string) => void;
   onOpenToSide: (path: string) => void;
@@ -106,6 +107,7 @@ function NotesListPane({
   tagsIndex,
   currentFile,
   dirtyPaths,
+  useNoteTitles = false,
   searchShortcut,
   onSelectFile,
   onOpenToSide,
@@ -195,6 +197,7 @@ function NotesListPane({
         matchedContentPaths,
         sort,
         reversed: sortReversed === true,
+        useNoteTitles,
       }),
     [
       scope,
@@ -209,6 +212,7 @@ function NotesListPane({
       matchedContentPaths,
       sort,
       sortReversed,
+      useNoteTitles,
     ]
   );
 

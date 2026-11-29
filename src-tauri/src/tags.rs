@@ -98,17 +98,93 @@ fn closing_run(bytes: &[u8], from: usize, length: usize) -> Option<usize> {
     None
 }
 
+/// The closing fence index (`---`) of the frontmatter block at line 0, if valid.
+fn frontmatter_close(lines: &[&str]) -> Option<usize> {
+    if lines.first().map(|line| line.trim()) != Some("---") {
+        return None;
+    }
+    let furthest = lines.len().min(FRONTMATTER_SEARCH_LIMIT);
+    (1..furthest).find(|&index| lines[index].trim() == "---")
+}
+
 /// The first line after the frontmatter block at the top of `lines`, or 0 if
 /// there is none. It needs `---` to open it and `---` to close it, both
 /// alone on their line.
 fn body_start(lines: &[&str]) -> usize {
-    if lines.first().map(|line| line.trim()) != Some("---") {
-        return 0;
+    frontmatter_close(lines).map_or(0, |closing| closing + 1)
+}
+
+fn is_valid_yaml_tag(token: &str) -> bool {
+    !token.is_empty()
+        && !token.starts_with('#')
+        && token.chars().all(is_tag_char)
+        && token.chars().any(|c| !c.is_numeric())
+}
+
+fn push_yaml_tags<'a>(raw: &'a str, out: &mut Vec<&'a str>) {
+    let trimmed = raw.trim();
+    let inner = trimmed
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .unwrap_or(trimmed);
+    for part in inner.split(',') {
+        let token = part.trim().trim_matches(|c| c == '"' || c == '\'');
+        if is_valid_yaml_tag(token) {
+            out.push(token);
+        }
     }
-    let furthest = lines.len().min(FRONTMATTER_SEARCH_LIMIT);
-    (1..furthest)
-        .find(|&index| lines[index].trim() == "---")
-        .map_or(0, |closing| closing + 1)
+}
+
+/// Tags declared under the YAML `tags:` key inside frontmatter (`tags: a, b`,
+/// `tags: [a, b]`, or `tags:\n  - a`). Plain `#word` tokens stay ignored.
+fn frontmatter_tags(from: &str, lines: &[&str], closing: usize) -> Vec<TagRef> {
+    let mut found = Vec::new();
+    let mut in_tag_list = false;
+
+    for (offset, &line) in lines[1..closing].iter().enumerate() {
+        let line_number = offset + 2;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let is_indented_item =
+            (line.starts_with(' ') || line.starts_with('\t')) && trimmed.starts_with("- ");
+        if in_tag_list && is_indented_item {
+            let mut tags = Vec::new();
+            push_yaml_tags(trimmed.trim_start_matches('-').trim(), &mut tags);
+            for tag in tags {
+                found.push(TagRef {
+                    from: from.to_string(),
+                    tag: tag.to_string(),
+                    line: line_number,
+                    preview: trimmed.chars().take(PREVIEW_LENGTH).collect(),
+                });
+            }
+            continue;
+        }
+
+        in_tag_list = false;
+        if let Some((key, value)) = line.split_once(':') {
+            if key.trim().eq_ignore_ascii_case("tags") {
+                if value.trim().is_empty() {
+                    in_tag_list = true;
+                } else {
+                    let mut tags = Vec::new();
+                    push_yaml_tags(value, &mut tags);
+                    for tag in tags {
+                        found.push(TagRef {
+                            from: from.to_string(),
+                            tag: tag.to_string(),
+                            line: line_number,
+                            preview: trimmed.chars().take(PREVIEW_LENGTH).collect(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    found
 }
 
 /// The fence a line opens, as its character and how many of them: three or
@@ -132,7 +208,10 @@ fn is_indented(line: &str) -> bool {
 /// Every `#tag` in `text`, in the order written.
 pub fn tags_in(from: &str, text: &str) -> Vec<TagRef> {
     let lines: Vec<&str> = text.lines().collect();
-    let mut found = Vec::new();
+    let mut found = match frontmatter_close(&lines) {
+        Some(closing) => frontmatter_tags(from, &lines, closing),
+        None => Vec::new(),
+    };
     let mut fence: Option<(u8, usize)> = None;
     // Whether the line above was blank or code, which is what makes an
     // indented line code rather than a continuation of a paragraph.
@@ -260,6 +339,22 @@ mod tests {
     fn leaves_out_frontmatter() {
         let text = "---\ntitle: x\ntags: #no\n---\n#yes";
         assert_eq!(tags(text), ["yes"]);
+    }
+
+    #[test]
+    fn reads_yaml_tags_in_frontmatter() {
+        assert_eq!(
+            tags("---\ntags: darling, gatot\n---\nbody"),
+            ["darling", "gatot"]
+        );
+        assert_eq!(
+            tags("---\ntags: [work, urgent]\n---\nbody"),
+            ["work", "urgent"]
+        );
+        assert_eq!(
+            tags("---\ntags:\n  - alpha\n  - beta\n---\nbody #gamma"),
+            ["alpha", "beta", "gamma"]
+        );
     }
 
     #[test]

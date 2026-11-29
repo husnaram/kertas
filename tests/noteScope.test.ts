@@ -25,7 +25,7 @@ describe("noteScope", () => {
     expect(isAttachmentsFolder("/vault/work", "/vault")).toBe(false);
   });
 
-  test("All Notes lists every markdown note sorted newest first", () => {
+  test("All Notes uses file names by default so renamed files reflect immediately", () => {
     const items = buildListItems({
       scope: { kind: "all" },
       rootPath: "/vault",
@@ -38,6 +38,21 @@ describe("noteScope", () => {
     });
     expect(items.map((item) => item.path)).toEqual(["/vault/work/beta.md", "/vault/alpha.md"]);
     expect(items[1].pinned).toBe(true);
+    expect(items[0].title).toBe("beta");
+  });
+
+  test("All Notes uses frontmatter/H1 title when useNoteTitles is enabled", () => {
+    const items = buildListItems({
+      scope: { kind: "all" },
+      rootPath: "/vault",
+      files: FILES,
+      previews: PREVIEWS,
+      pinned: ["/vault/alpha.md"],
+      query: "",
+      sort: "modified",
+      reversed: false,
+      useNoteTitles: true,
+    });
     expect(items[0].title).toBe("Beta Plan");
   });
 

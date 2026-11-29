@@ -25,7 +25,8 @@ export function useVaultScan<T>(
   path: string,
   root: string | null,
   notePaths: string[],
-  enabled: boolean
+  enabled: boolean,
+  revision = 0
 ) {
   const notes = useMemo(() => notePaths.join("\n"), [notePaths]);
   const [found, setFound] = useState<T[]>([]);
@@ -49,7 +50,7 @@ export function useVaultScan<T>(
       current = false;
       clearTimeout(timer);
     };
-  }, [command, path, root, notes, enabled]);
+  }, [command, path, root, notes, enabled, revision]);
 
   return { found, notes };
 }

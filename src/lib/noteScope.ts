@@ -75,6 +75,7 @@ export function buildListItems(params: {
   matchedContentPaths?: ReadonlySet<string> | null;
   sort: NoteListSort;
   reversed: boolean;
+  useNoteTitles?: boolean;
 }): ListEntryItem[] {
   const {
     scope,
@@ -89,6 +90,7 @@ export function buildListItems(params: {
     matchedContentPaths,
     sort,
     reversed,
+    useNoteTitles = false,
   } = params;
   if (!rootPath) return [];
 
@@ -118,7 +120,9 @@ export function buildListItems(params: {
     }
 
     const preview = isNote ? previews.get(entry.path) : undefined;
-    const title = isNote ? preview?.title || stripNoteExt(entry.name) : entry.name;
+    const title = isNote
+      ? (useNoteTitles ? preview?.title : undefined) || stripNoteExt(entry.name)
+      : entry.name;
     const snippet = isNote
       ? preview?.snippet || ""
       : openerFor(entry.path) === "pdf"

@@ -14,6 +14,7 @@ import SettingsModal from "./components/SettingsModal";
 import FileSearchPalette from "./components/FileSearchPalette";
 import SettingsPalette, { type PaletteCommand } from "./components/SettingsPalette";
 import NameNoteDialog from "./components/NameNoteDialog";
+import NoteHeaderBar from "./components/NoteHeaderBar";
 import ChangedOnDisk from "./components/ChangedOnDisk";
 import RecoveredEdits from "./components/RecoveredEdits";
 import SidePane from "./components/SidePane";
@@ -49,6 +50,12 @@ import {
 import { useNotePreviews } from "./hooks/useNotePreviews";
 import { useTags } from "./hooks/useTags";
 import { isVaultAttachment, type NavScope } from "./lib/noteScope";
+import {
+  addTagToMarkdown,
+  mergeActiveNoteTags,
+  readDocumentTags,
+  removeTagFromMarkdown,
+} from "./lib/noteTags";
 import { NOTE_PATTERN } from "./lib/fileIndex";
 import { openerFor } from "./lib/openers";
 import { joinPath } from "./lib/fileTree";
@@ -252,8 +259,18 @@ function App() {
   // Memoised because the editor reconfigures itself whenever this array's
   // identity changes - rebuilding it every render would put the documents
   // through a reconfiguration on every keystroke.
+  const [docChangeTick, setDocChangeTick] = useState(0);
+  const docChangeListener = useMemo(
+    () =>
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged) setDocChangeTick((tick) => tick + 1);
+      }),
+    []
+  );
+
   const editorPreferences = useMemo(
     () => [
+      docChangeListener,
       ...(vimExtension ? [vimExtension] : []),
       editorFontTheme,
       tabSizeExtension(tabSize),
@@ -263,6 +280,7 @@ function App() {
       ...(zen && zenDimming ? [zenFocus] : []),
     ],
     [
+      docChangeListener,
       vimExtension,
       editorFontTheme,
       tabSize,
@@ -366,7 +384,41 @@ function App() {
   const currentOpener = openerFor(currentFile);
   const isEditorMain = hasActiveFile && currentOpener !== "image" && currentOpener !== "pdf";
 
-  const tagsIndex = useTags(currentFile, rootPath ?? null, fileIndex.notes, !!rootPath);
+  const [tagScanRevision, setTagScanRevision] = useState(0);
+  const prevDirtySize = useRef(0);
+  useEffect(() => {
+    if (prevDirtySize.current > 0 && dirtyPaths.size === 0) {
+      setTagScanRevision((rev) => rev + 1);
+    }
+    prevDirtySize.current = dirtyPaths.size;
+  }, [dirtyPaths.size]);
+
+  const [activeNoteTags, setActiveNoteTags] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!isEditorMain || !editorView) {
+      setActiveNoteTags((prev) => (prev === null ? prev : null));
+      return;
+    }
+    const next = readDocumentTags(editorView.state.doc.toString());
+    setActiveNoteTags((prev) => {
+      if (prev && prev.length === next.length && prev.every((t, i) => t === next[i])) {
+        return prev;
+      }
+      return next;
+    });
+  }, [isEditorMain, editorView, currentFile, docChangeTick, viewGeneration]);
+
+  const scannedTagsIndex = useTags(
+    currentFile,
+    rootPath ?? null,
+    fileIndex.notes,
+    !!rootPath,
+    tagScanRevision
+  );
+  const tagsIndex = useMemo(
+    () => mergeActiveNoteTags(scannedTagsIndex, currentFile, activeNoteTags),
+    [scannedTagsIndex, currentFile, activeNoteTags]
+  );
   const untaggedCount = useMemo(
     () => fileIndex.notes.filter((path) => !tagsIndex.byNote.has(path)).length,
     [fileIndex.notes, tagsIndex]
@@ -540,6 +592,44 @@ function App() {
     requestAnimationFrame(() => editorView?.focus());
   }, [editorView]);
 
+  const handleAddNoteTag = useCallback(
+    (rawTag: string) => {
+      if (!editorView || !isEditorMain) return;
+      const text = editorView.state.doc.toString();
+      const { next, added } = addTagToMarkdown(text, rawTag);
+      if (!added) return;
+      const anchor = editorView.state.selection.main.anchor;
+      const delta = next.length - text.length;
+      const nextAnchor = Math.max(0, Math.min(next.length, anchor + delta));
+      editorView.dispatch({
+        changes: { from: 0, to: text.length, insert: next },
+        selection: { anchor: nextAnchor },
+        userEvent: "input",
+      });
+      setTagScanRevision((rev) => rev + 1);
+    },
+    [editorView, isEditorMain]
+  );
+
+  const handleRemoveNoteTag = useCallback(
+    (tag: string) => {
+      if (!editorView || !isEditorMain) return;
+      const text = editorView.state.doc.toString();
+      const next = removeTagFromMarkdown(text, tag);
+      if (next === text) return;
+      const anchor = editorView.state.selection.main.anchor;
+      const delta = next.length - text.length;
+      const nextAnchor = Math.max(0, Math.min(next.length, anchor + delta));
+      editorView.dispatch({
+        changes: { from: 0, to: text.length, insert: next },
+        selection: { anchor: nextAnchor },
+        userEvent: "delete",
+      });
+      setTagScanRevision((rev) => rev + 1);
+    },
+    [editorView, isEditorMain]
+  );
+
   /**
    * Where the editor's own menu is open, if it is. It stands in for the
    * webview's, so it carries cut, copy and paste as that one did, alongside
@@ -605,8 +695,8 @@ function App() {
    * text as the link's label.
    */
   const linkToNote = useCallback(
-    (path: string) => {
-      const view = linkView ?? editorView;
+    (path: string, targetView?: EditorView | null) => {
+      const view = targetView ?? linkView ?? editorView;
       if (!view || !rootPath) return;
       const notes = fileIndex.notes;
 
@@ -1231,6 +1321,7 @@ function App() {
               tagsIndex={tagsIndex}
               currentFile={currentFile}
               dirtyPaths={dirtyPaths}
+              useNoteTitles={noteTitles}
               searchShortcut={formatBinding(keymapBindings["search-files"])}
               onSelectFile={(path) => void selectFile(path)}
               onOpenToSide={(path) => void openToSide(path)}
@@ -1360,6 +1451,31 @@ function App() {
                 </div>
               )}
 
+              {isEditorMain && !zen && (
+                <NoteHeaderBar
+                  currentFile={currentFile}
+                  rootPath={rootPath}
+                  tags={activeNoteTags ?? []}
+                  allTags={tagsIndex.tags}
+                  notes={fileIndex.notes}
+                  files={fileIndex.files}
+                  editorFontSize={editorFontSize}
+                  onAddTag={handleAddNoteTag}
+                  onRemoveTag={handleRemoveNoteTag}
+                  onSelectTag={(tag) => {
+                    setScope({ kind: "tag", tag });
+                    setIsSidebarOpen(true);
+                  }}
+                  onLinkNote={(path) => linkToNote(path, editorView)}
+                  onLinkFile={(path) => insertAttachmentIntoView(path, editorView)}
+                  onRenameNote={
+                    rootPath && isWithin(currentFile, rootPath)
+                      ? (newName) => renameEntry(currentFile, newName)
+                      : undefined
+                  }
+                />
+              )}
+
               <div
                 ref={editorContainer}
                 data-own-keys={vimEnabled ? VIM_OWNED_KEYS : undefined}
@@ -1480,7 +1596,7 @@ function App() {
         openPaths={openPaths}
         recentPaths={recentFiles}
         currentFile={currentFile}
-        onSelect={linkToNote}
+        onSelect={(path) => linkToNote(path)}
         placeholder="Link to a note"
         notesOnly
       />

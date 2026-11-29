@@ -827,13 +827,20 @@ export class PropertiesWidget extends WidgetType {
     view.dispatch({ changes: { from: line.from, to: Math.min(line.to + 1, view.state.doc.length) } });
   }
 
+  private isTagProperty(property: Property) {
+    return property.key.trim().toLowerCase() === "tags";
+  }
+
   toDOM(view: EditorView) {
     const wrapper = document.createElement("div");
     wrapper.className = "cm-md-props";
+    const onlyTags = this.properties.length > 0 && this.properties.every((p) => this.isTagProperty(p));
+    if (onlyTags) wrapper.style.display = "none";
 
     this.properties.forEach((property, index) => {
       const row = document.createElement("div");
       row.className = "cm-md-prop";
+      if (this.isTagProperty(property)) row.style.display = "none";
 
       const key = textField({
         className: "cm-md-prop-key",
@@ -903,9 +910,12 @@ export class PropertiesWidget extends WidgetType {
   updateDOM(dom: HTMLElement, view: EditorView) {
     const rows = dom.querySelectorAll<HTMLElement>(".cm-md-prop");
     if (rows.length !== this.properties.length) return false;
+    const onlyTags = this.properties.length > 0 && this.properties.every((p) => this.isTagProperty(p));
+    dom.style.display = onlyTags ? "none" : "";
 
     this.properties.forEach((property, index) => {
       const row = rows[index];
+      row.style.display = this.isTagProperty(property) ? "none" : "";
       const key = row.querySelector<HTMLInputElement>(".cm-md-prop-key");
       const value = row.querySelector<HTMLTextAreaElement>(".cm-md-prop-value");
       const remove = row.querySelector<HTMLButtonElement>(".cm-md-prop-remove");

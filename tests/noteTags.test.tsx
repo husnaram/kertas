@@ -1,0 +1,86 @@
+import { describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import NoteHeaderBar from "../src/components/NoteHeaderBar";
+import {
+  addTagToMarkdown,
+  mergeActiveNoteTags,
+  normalizeTagName,
+  readDocumentTags,
+  removeTagFromMarkdown,
+} from "../src/lib/noteTags";
+import { buildTagIndex } from "../src/lib/tagIndex";
+
+const noop = () => {};
+
+describe("noteTags markdown helpers", () => {
+  test("normalizes tags by stripping #, spaces, and ignoring numeric-only values", () => {
+    expect(normalizeTagName("#darling")).toBe("darling");
+    expect(normalizeTagName("  my tag ")).toBe("my-tag");
+    expect(normalizeTagName("2026")).toBe("");
+    expect(normalizeTagName("#123")).toBe("");
+  });
+
+  test("reads frontmatter tags and prose #tags without duplicates", () => {
+    const md = "---\ntags: darling, gatot\n---\n\nhello #Gatot and #extra\n```sh\n#ignored\n```";
+    expect(readDocumentTags(md)).toEqual(["darling", "gatot", "extra"]);
+  });
+
+  test("adds tags cleanly to YAML frontmatter", () => {
+    const first = addTagToMarkdown("root - sas9090", "#darling");
+    expect(first.added).toBe("darling");
+    expect(first.next).toBe("---\ntags: darling\n---\n\nroot - sas9090");
+
+    const second = addTagToMarkdown(first.next, "gatot");
+    expect(second.added).toBe("gatot");
+    expect(second.next).toBe("---\ntags: darling, gatot\n---\n\nroot - sas9090");
+
+    const dup = addTagToMarkdown(second.next, "Darling");
+    expect(dup.added).toBeNull();
+  });
+
+  test("removes frontmatter and inline tags cleanly and cleans empty fence", () => {
+    const start = "---\ntags: darling, gatot\n---\n\nroot - sas9090";
+    const mid = removeTagFromMarkdown(start, "darling");
+    expect(mid).toBe("---\ntags: gatot\n---\n\nroot - sas9090");
+
+    const end = removeTagFromMarkdown(mid, "gatot");
+    expect(end).toBe("root - sas9090");
+
+    expect(removeTagFromMarkdown("hello #gatot world", "gatot")).toBe("hello world");
+  });
+
+  test("merges active note live tags into TagIndex", () => {
+    const base = buildTagIndex([{ from: "/vault/b.md", tag: "work", line: 1, preview: "" }]);
+    const merged = mergeActiveNoteTags(base, "/vault/a.md", ["darling", "gatot"]);
+    expect(merged.byNote.get("/vault/a.md")).toEqual(["darling", "gatot"]);
+    expect(merged.tags.map((t) => t.name)).toEqual(["darling", "gatot", "work"]);
+  });
+});
+
+describe("NoteHeaderBar", () => {
+  test("renders Standard Notes title, tag chips, and Link tags, notes, files input", () => {
+    const html = renderToStaticMarkup(
+      <NoteHeaderBar
+        currentFile="/vault/Accounts.md"
+        rootPath="/vault"
+        tags={["darling", "gatot"]}
+        allTags={[]}
+        notes={["/vault/Accounts.md", "/vault/Projects.md"]}
+        files={[]}
+        editorFontSize={15}
+        onAddTag={noop}
+        onRemoveTag={noop}
+        onSelectTag={noop}
+        onLinkNote={noop}
+        onLinkFile={noop}
+      />
+    );
+
+    expect(html).toContain("Accounts");
+    expect(html).not.toContain("Accounts.md");
+    expect(html).toContain("#darling");
+    expect(html).toContain("#gatot");
+    expect(html).toContain('aria-label="Remove tag darling"');
+    expect(html).toContain('placeholder="Link tags, notes, files..."');
+  });
+});
