@@ -26,75 +26,76 @@
  * then on these are overwritten on the root element by the appearance hook.
  */
 :root {
-  --nuza-accent: #ff9696;
-  --nuza-accent-strong: rgba(255, 150, 150, 0.85);
-  --nuza-accent-wash: rgba(255, 150, 150, 0.24);
-  --nuza-accent-faint: rgba(255, 150, 150, 0.045);
-  --nuza-accent-line: rgba(255, 150, 150, 0.5);
-  --nuza-accent-underline: rgba(255, 150, 150, 0.35);
-  --nuza-bg: #1e1e1e;
-  --nuza-bg-alpha: rgba(30, 30, 30, 0);
-  --nuza-fg: #d4d4d8;
-  --nuza-heading: rgb(226, 226, 230);
-  --nuza-muted: rgb(139, 139, 146);
-  --nuza-hairline: rgba(212, 212, 216, 0.1);
-  --nuza-rule-strong: rgba(212, 212, 216, 0.4);
-  --nuza-code: #9696ff;
+  --nuza-accent: #4ca3ff;
+  --nuza-accent-strong: rgba(76, 163, 255, 0.85);
+  --nuza-accent-wash: rgba(76, 163, 255, 0.24);
+  --nuza-accent-faint: rgba(76, 163, 255, 0.045);
+  --nuza-accent-line: rgba(76, 163, 255, 0.5);
+  --nuza-accent-underline: rgba(76, 163, 255, 0.35);
+  --nuza-bg: #20202b;
+  --nuza-bg-alpha: rgba(32, 32, 43, 0);
+  --nuza-fg: #d8d8df;
+  --nuza-heading: rgb(242, 242, 247);
+  --nuza-muted: rgb(148, 151, 158);
+  --nuza-hairline: rgba(255, 255, 255, 0.085);
+  --nuza-rule-strong: rgba(216, 216, 223, 0.4);
+  --nuza-code: #8bb8ff;
   --nuza-syntax-keyword: #c792ea;
-  --nuza-syntax-string: #96ff96;
+  --nuza-syntax-string: #7ee787;
   --nuza-syntax-number: #f5c97b;
-  --nuza-syntax-function: #9696ff;
+  --nuza-syntax-function: #79c0ff;
   --nuza-syntax-type: #7bd7f5;
-  --nuza-editor-tint: rgba(0, 0, 0, 0.2);
-  --nuza-status-bg: var(--nuza-bg);
-  --nuza-surface: rgba(212, 212, 216, 0.045);
-  --nuza-surface-strong: rgba(212, 212, 216, 0.07);
-  --nuza-selection-idle: rgba(212, 212, 216, 0.09);
-  --nuza-scrollbar: rgba(212, 212, 216, 0.14);
-  --nuza-scrollbar-strong: rgba(212, 212, 216, 0.28);
+  --nuza-editor-tint: transparent;
+  --nuza-status-bg: var(--sn-nav-bg);
+  --nuza-surface: rgba(216, 216, 223, 0.045);
+  --nuza-surface-strong: rgba(216, 216, 223, 0.07);
+  --nuza-selection-idle: rgba(216, 216, 223, 0.09);
+  --nuza-scrollbar: rgba(216, 216, 223, 0.14);
+  --nuza-scrollbar-strong: rgba(216, 216, 223, 0.28);
+  --sn-nav-bg: #262635;
+  --sn-nav-selected: #313142;
+  --sn-contrast-bg: #2d2d3d;
+  --sn-border: rgba(255, 255, 255, 0.085);
+  --sn-pill-bg: rgba(216, 216, 223, 0.08);
+  --sn-accent-contrast: #ffffff;
 }
 
 /*
- * The light theme's palette.
+ * The light theme's palette (aligned with Standard Notes StyleKit Light).
  *
  * The components are drawn in Tailwind's zinc and gray - a surface in
  * zinc-800, a border in zinc-700, text in white - which on a light window
  * would be dark blocks and invisible ink. Tailwind reads every one of those
  * through a custom property, so the light theme swaps the properties rather
  * than the classes: each step of the scale takes its mirror's value (800 for
- * 200, 700 for 300), and white becomes the ink. A surface is still a step off
- * the background, a border still a line, and nothing has to be written twice.
- *
- * Black is left as it is: every black in the app is ink on an accent or a
- * pastel, which is the same colour on either theme. The rest - the ink, the
- * accent, the code colours - come from the appearance settings, per theme.
+ * 200, 700 for 300), and white becomes the ink (#19191c).
  */
 :root[data-theme="light"] {
-  --color-white: oklch(21% 0.006 285.885);
+  --color-white: #19191c;
 
-  --color-zinc-50: oklch(14.1% 0.005 285.823);
-  --color-zinc-100: oklch(21% 0.006 285.885);
-  --color-zinc-200: oklch(27.4% 0.006 286.033);
-  --color-zinc-300: oklch(37% 0.013 285.805);
-  --color-zinc-400: oklch(44.2% 0.017 285.786);
-  --color-zinc-500: oklch(55.2% 0.016 285.938);
-  --color-zinc-600: oklch(70.5% 0.015 286.067);
-  --color-zinc-700: oklch(87.1% 0.006 286.286);
-  --color-zinc-800: oklch(92% 0.004 286.32);
-  --color-zinc-900: oklch(96.7% 0.001 286.375);
-  --color-zinc-950: oklch(98.5% 0 none);
+  --color-zinc-50: #111114;
+  --color-zinc-100: #19191c;
+  --color-zinc-200: #2e2e32;
+  --color-zinc-300: #45454a;
+  --color-zinc-400: #5d6067;
+  --color-zinc-500: #72767e;
+  --color-zinc-600: #9397a0;
+  --color-zinc-700: #dfe1e4;
+  --color-zinc-800: #eeeff1;
+  --color-zinc-900: #f4f5f7;
+  --color-zinc-950: #ffffff;
 
-  --color-gray-50: oklch(13% 0.028 261.692);
-  --color-gray-100: oklch(21% 0.034 264.665);
-  --color-gray-200: oklch(27.8% 0.033 256.848);
-  --color-gray-300: oklch(37.3% 0.034 259.733);
-  --color-gray-400: oklch(44.6% 0.03 256.802);
-  --color-gray-500: oklch(55.1% 0.027 264.364);
-  --color-gray-600: oklch(70.7% 0.022 261.325);
-  --color-gray-700: oklch(87.2% 0.01 258.338);
-  --color-gray-800: oklch(92.8% 0.006 264.531);
-  --color-gray-900: oklch(96.7% 0.003 264.542);
-  --color-gray-950: oklch(98.5% 0.002 247.839);
+  --color-gray-50: #111318;
+  --color-gray-100: #19191c;
+  --color-gray-200: #2e2e32;
+  --color-gray-300: #45454a;
+  --color-gray-400: #5d6067;
+  --color-gray-500: #72767e;
+  --color-gray-600: #9397a0;
+  --color-gray-700: #dfe1e4;
+  --color-gray-800: #eeeff1;
+  --color-gray-900: #f4f5f7;
+  --color-gray-950: #ffffff;
 }
 
 html,
@@ -213,14 +214,14 @@ textarea,
  * component renders invisibly.
  */
 :root {
-  --background: #1e1e1e;
-  --foreground: #e4e4e7;
-  --primary: #9696ff;
-  --primary-foreground: #0f0f0f;
-  --destructive: #ff9696;
-  --destructive-foreground: #0f0f0f;
+  --background: #20202b;
+  --foreground: #d8d8df;
+  --primary: #4ca3ff;
+  --primary-foreground: #ffffff;
+  --destructive: #cc2128;
+  --destructive-foreground: #ffffff;
   --input: rgba(255, 255, 255, 0.14);
-  --ring: rgba(150, 150, 255, 0.5);
+  --ring: rgba(76, 163, 255, 0.5);
 }
 
 @theme inline {

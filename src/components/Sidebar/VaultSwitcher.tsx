@@ -79,7 +79,7 @@ function VaultSwitcher({
     "shrink-0 cursor-pointer rounded p-1 text-zinc-600 opacity-0 transition-colors focus:opacity-100 group-hover:opacity-100";
 
   return (
-    <div ref={panel} className="relative shrink-0 px-2 pb-2 pt-1">
+    <div ref={panel} className="relative shrink-0 border-t border-[var(--sn-border)] px-2 pb-2 pt-1.5">
       {isMounted && (
         <div
           className={cn(

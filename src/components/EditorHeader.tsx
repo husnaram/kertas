@@ -99,7 +99,7 @@ function EditorHeader({
   return (
     <header
       data-tauri-drag-region
-      className={`relative h-12 shrink-0 flex items-center gap-4 border-b border-[var(--nuza-hairline)] pr-4 ${leadingPadding}`}
+      className={`relative h-11 compact:h-9 shrink-0 flex items-center gap-4 border-b border-[var(--sn-border)] pr-4 ${leadingPadding}`}
     >
       {single ? (
         <NotePicker
@@ -122,10 +122,12 @@ function EditorHeader({
         />
       )}
 
-      <div className="ml-auto flex shrink-0 items-center gap-3">
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <button
           data-tauri-drag-region="false"
-          className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-white cursor-pointer transition-colors"
+          title="Settings"
+          aria-label="Settings"
+          className="flex items-center gap-1.5 rounded-md p-1.5 text-sm text-zinc-400 hover:bg-[var(--sn-contrast-bg)] hover:text-white cursor-pointer transition-colors"
           onClick={onOpenSettings}
         >
           <Settings size={14} />
@@ -133,18 +135,22 @@ function EditorHeader({
 
         <button
           data-tauri-drag-region="false"
-          className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-white cursor-pointer transition-colors"
+          title="Save note"
+          aria-label="Save note"
+          className="flex items-center gap-1.5 rounded-md p-1.5 text-sm text-zinc-400 hover:bg-[var(--sn-contrast-bg)] hover:text-white cursor-pointer transition-colors"
           onClick={onSave}
         >
           <Save size={14} />
         </button>
 
-        <div className="border-l border-zinc-700 pl-3 flex items-center h-4">
+        <div className="ml-1 border-l border-[var(--sn-border)] pl-2.5 flex items-center h-4">
           <button
+            title="Toggle navigation panes"
+            aria-label="Toggle sidebar"
             onClick={onToggleSidebar}
-            className="text-gray-400 hover:text-white transition-colors translate-y-[1px] cursor-pointer"
+            className="rounded-md p-1 text-zinc-400 hover:bg-[var(--sn-contrast-bg)] hover:text-white transition-colors cursor-pointer"
           >
-            <PanelLeft size={18} />
+            <PanelLeft size={16} />
           </button>
         </div>
       </div>

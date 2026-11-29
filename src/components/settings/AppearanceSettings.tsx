@@ -16,7 +16,16 @@ import {
   clampLineHeight,
   listSystemFonts,
 } from "@/lib/fonts";
-import { Appearance, Palette, THEME_CHOICES, Theme, clampTransparency, paletteFor } from "@/lib/appearance";
+import {
+  Appearance,
+  Palette,
+  THEME_CHOICES,
+  THEME_PRESETS,
+  Theme,
+  ThemePreset,
+  clampTransparency,
+  paletteFor,
+} from "@/lib/appearance";
 import ColorField from "./ColorField";
 import FontPicker from "./FontPicker";
 import { Switch } from "@/components/ui/switch";
@@ -102,8 +111,50 @@ export default function AppearanceSettings({
 
   const vibrancyLabel = isMac ? "macOS vibrancy" : "window blur, where supported";
 
+  const applyPreset = (preset: ThemePreset) =>
+    setAppearance({
+      theme: preset.theme,
+      accent: preset.accent,
+      palettes: {
+        ...appearance.palettes,
+        [preset.theme]: { background: preset.background, text: preset.text },
+      },
+    });
+
   return (
     <div className="divide-y divide-zinc-800">
+      <SettingRow
+        title="Style Preset"
+        description="Standard Notes-inspired palettes with matching sidebar contrast"
+      >
+        <div className="flex flex-wrap justify-end gap-1.5">
+          {THEME_PRESETS.map((preset) => {
+            const active =
+              windowTheme === preset.theme &&
+              palette.background.toUpperCase() === preset.background.toUpperCase() &&
+              appearance.accent.toUpperCase() === preset.accent.toUpperCase();
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyPreset(preset)}
+                className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors ${
+                  active
+                    ? "border-[var(--nuza-accent)] bg-[var(--sn-contrast-bg)] font-medium text-white"
+                    : "border-zinc-700 bg-zinc-800/70 text-zinc-300 hover:border-zinc-500 hover:text-white"
+                }`}
+              >
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/20"
+                  style={{ backgroundColor: preset.accent }}
+                />
+                <span>{preset.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </SettingRow>
+
       <SettingRow title="Theme" description="Light or dark, or whichever your system is using">
         <Segmented
           label="Theme"
@@ -190,7 +241,7 @@ export default function AppearanceSettings({
 
       <SettingRow
         title="Sidebar Side"
-        description="Which side of the window the file tree is on - the AI panel takes the other"
+        description="Which side of the window the navigation and notes list panes sit on"
       >
         <Segmented
           label="Sidebar side"

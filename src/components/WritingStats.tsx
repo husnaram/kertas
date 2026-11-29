@@ -45,7 +45,7 @@ function WritingStats({ subscribeToStats, notePath, saved, viewerKind = null }: 
   return (
     <div
       onContextMenu={openMenu}
-      className="@container animate-fade-in relative z-10 flex h-7 compact:h-6 shrink-0 items-center justify-end gap-5 overflow-hidden whitespace-nowrap px-5 text-xs text-zinc-500"
+      className="@container animate-fade-in relative z-10 flex h-7 compact:h-6 shrink-0 items-center justify-end gap-5 overflow-hidden whitespace-nowrap border-t border-[var(--sn-border)] px-5 text-xs text-zinc-500"
     >
       {shows("age") && (
         <span className="contents @max-[380px]:hidden">

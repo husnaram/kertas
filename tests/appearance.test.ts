@@ -2,27 +2,33 @@ import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_APPEARANCE,
   THEMES,
+  THEME_PRESETS,
   appearanceVariables,
   isThemeChoice,
   paletteFor,
 } from "../src/lib/appearance";
 
 describe("appearanceVariables by theme", () => {
-  test("paints the dark theme as it always was", () => {
+  test("paints the Midnight Standard Notes dark theme by default", () => {
     const vars = appearanceVariables(DEFAULT_APPEARANCE, true, "dark");
     expect(vars["--nuza-bg"]).toBe(THEMES.dark.background);
     expect(vars["--nuza-fg"]).toBe(THEMES.dark.foreground);
     expect(vars["--nuza-accent"]).toBe(DEFAULT_APPEARANCE.accent);
-    expect(vars["--nuza-syntax-string"]).toBe("#96FF96");
+    expect(vars["--nuza-syntax-string"]).toBe("#7EE787");
+    expect(vars["--sn-nav-bg"]).toBe("rgba(38, 38, 53, 0.72)");
+    expect(vars["--sn-nav-selected"]).toBe("#313142");
   });
 
-  test("swaps the background and ink as a pair for light", () => {
+  test("swaps the background, rail, and accent as a pair for light", () => {
     const vars = appearanceVariables(DEFAULT_APPEARANCE, true, "light");
     expect(vars["--nuza-bg"]).toBe(THEMES.light.background);
     expect(vars["--nuza-fg"]).toBe(THEMES.light.foreground);
+    expect(vars["--nuza-accent"]).toBe("#086DD6");
+    expect(vars["--sn-nav-bg"]).toBe("rgba(238, 239, 241, 0.72)");
+    expect(vars["--sn-contrast-bg"]).toBe("#F4F5F7");
   });
 
-  test("takes the accent down on light, as a colour more can be worked out from", () => {
+  test("takes pale custom accents down on light so text and links remain readable", () => {
     const vars = appearanceVariables({ ...DEFAULT_APPEARANCE, accent: "#FF9696" }, true, "light");
     expect(vars["--nuza-accent"]).toMatch(/^#[0-9a-f]{6}$/);
     expect(vars["--nuza-accent"]).not.toBe("#FF9696");
@@ -37,6 +43,11 @@ describe("appearanceVariables by theme", () => {
       const vars = appearanceVariables(DEFAULT_APPEARANCE, true, theme);
       expect(vars["--nuza-heading"]).not.toBe(vars["--nuza-fg"]);
     }
+  });
+
+  test("provides curated Standard Notes theme presets", () => {
+    expect(THEME_PRESETS.some((p) => p.id === "midnight" && p.accent === "#4CA3FF")).toBe(true);
+    expect(THEME_PRESETS.some((p) => p.id === "standard-light" && p.accent === "#086DD6")).toBe(true);
   });
 });
 
@@ -65,8 +76,8 @@ describe("chosen colours", () => {
   test("text too close to the background gives way to the theme's own", () => {
     const appearance = { ...DEFAULT_APPEARANCE, palettes: { dark: { text: "#2A2A2A" } } };
     expect(paletteFor(appearance, "dark")).toEqual({
-      background: "#1E1E1E",
-      foreground: "#D4D4D8",
+      background: "#20202B",
+      foreground: "#D8D8DF",
       putBack: "text",
     });
   });
@@ -77,7 +88,7 @@ describe("chosen colours", () => {
       palettes: { dark: { background: "#C8C8C8", text: "#D0D0D0" } },
     };
     expect(paletteFor(appearance, "dark")).toEqual({
-      background: "#1E1E1E",
+      background: "#20202B",
       foreground: "#D0D0D0",
       putBack: "background",
     });
@@ -85,6 +96,6 @@ describe("chosen colours", () => {
 
   test("each theme keeps its own", () => {
     const appearance = { ...DEFAULT_APPEARANCE, palettes: { dark: { background: "#000000" } } };
-    expect(paletteFor(appearance, "light").background).toBe("#FBFBFA");
+    expect(paletteFor(appearance, "light").background).toBe("#FFFFFF");
   });
 });

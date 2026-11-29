@@ -45,47 +45,88 @@ export const MIN_CONTRAST = 4.5;
  * app you can make unreadable, which `paletteFor` does not allow.
  */
 export const THEMES: Record<Theme, { background: string; foreground: string }> = {
-  dark: { background: "#1E1E1E", foreground: "#D4D4D8" },
-  light: { background: "#FBFBFA", foreground: "#3F3F46" },
+  dark: { background: "#20202B", foreground: "#D8D8DF" },
+  light: { background: "#FFFFFF", foreground: "#19191C" },
 };
+
+export interface ThemePreset {
+  id: string;
+  label: string;
+  theme: Theme;
+  accent: string;
+  background: string;
+  text: string;
+}
+
+/**
+ * Curated Standard Notes-inspired workspace palettes so the user can switch
+ * between light, midnight, focus dark, and warm paper aesthetics in one click.
+ */
+export const THEME_PRESETS: ThemePreset[] = [
+  {
+    id: "midnight",
+    label: "Midnight",
+    theme: "dark",
+    accent: "#4CA3FF",
+    background: "#20202B",
+    text: "#D8D8DF",
+  },
+  {
+    id: "standard-light",
+    label: "Default Light",
+    theme: "light",
+    accent: "#086DD6",
+    background: "#FFFFFF",
+    text: "#19191C",
+  },
+  {
+    id: "focus-dark",
+    label: "Focus Dark",
+    theme: "dark",
+    accent: "#A464C2",
+    background: "#0F1011",
+    text: "#EEEEEE",
+  },
+  {
+    id: "paper-warm",
+    label: "Paper",
+    theme: "light",
+    accent: "#086DD6",
+    background: "#FBFBFA",
+    text: "#3F3F46",
+  },
+];
 
 /**
  * Colours that are not worked out from the pair: the code in a note, and the
- * tint that sets the writing surface a shade apart from the chrome. The dark
- * ones are pastels, which on white would all but disappear.
+ * tint that sets the writing surface apart from the navigation rail.
  */
 const FIXED: Record<Theme, Record<string, string>> = {
   dark: {
-    "--nuza-code": "#9696FF",
+    "--nuza-code": "#8BB8FF",
     "--nuza-syntax-keyword": "#C792EA",
-    "--nuza-syntax-string": "#96FF96",
+    "--nuza-syntax-string": "#7EE787",
     "--nuza-syntax-number": "#F5C97B",
-    "--nuza-syntax-function": "#9696FF",
+    "--nuza-syntax-function": "#79C0FF",
     "--nuza-syntax-type": "#7BD7F5",
-    "--nuza-editor-tint": "rgba(0, 0, 0, 0.2)",
-    // The Vim bar: solid, as it has always been on dark.
-    "--nuza-status-bg": "var(--nuza-bg)",
+    "--nuza-editor-tint": "transparent",
+    "--nuza-status-bg": "var(--sn-nav-bg)",
   },
   light: {
-    "--nuza-code": "#5151C7",
+    "--nuza-code": "#086DD6",
     "--nuza-syntax-keyword": "#8A3FC7",
-    "--nuza-syntax-string": "#1F8A3B",
+    "--nuza-syntax-string": "#007662",
     "--nuza-syntax-number": "#A8641A",
-    "--nuza-syntax-function": "#4A4AD0",
+    "--nuza-syntax-function": "#086DD6",
     "--nuza-syntax-type": "#0E7490",
-    "--nuza-editor-tint": "rgba(0, 0, 0, 0.03)",
-    // On light a solid bar is the palest thing in a window whose editor is
-    // the tinted, see-through backdrop - so it is painted as that surface is:
-    // the window's background, with the editor's tint laid over it.
-    "--nuza-status-bg":
-      "linear-gradient(var(--nuza-editor-tint), var(--nuza-editor-tint)), var(--nuza-bg-alpha)",
+    "--nuza-editor-tint": "transparent",
+    "--nuza-status-bg": "var(--sn-nav-bg)",
   },
 };
 
 export const DEFAULT_APPEARANCE: Appearance = {
-  accent: "#FF9696",
+  accent: "#4CA3FF",
   transparency: 100,
-  // Dark, as nuza always was: nobody updates into a different-looking app.
   theme: "dark",
 };
 
@@ -200,14 +241,63 @@ export function appearanceVariables(
   theme: Theme = "dark"
 ): Record<string, string> {
   const { background, foreground } = paletteFor(appearance, theme);
-  // The accent is picked against the dark window. On a light one the same
-  // colour is too pale to read as text - a link, a bullet - so it is taken
-  // down towards the ink first, and everything derived from it follows.
-  const accent = theme === "light" ? towardsHex(appearance.accent, "#000000", 0.28) : appearance.accent;
+  // The accent is picked against the dark window. When the default Midnight
+  // blue is carried into light mode, shift to Standard Notes' crisp #086DD6;
+  // pale custom accents step down toward ink so text and icons stay readable.
+  const accent =
+    theme === "light"
+      ? appearance.accent.toUpperCase() === "#4CA3FF"
+        ? "#086DD6"
+        : contrast(appearance.accent, background) < MIN_CONTRAST
+          ? towardsHex(appearance.accent, "#000000", 0.28)
+          : appearance.accent
+      : appearance.accent;
   const opaque = hasBackdrop ? 1 - clampTransparency(appearance.transparency) / 100 : 1;
   // Headings step away from the background rather than always towards white,
   // so ink on a light background gets darker instead of vanishing.
   const emphasis = isLight(foreground) ? "#FFFFFF" : "#000000";
+  const upperBg = background.toUpperCase();
+
+  const navBgHex =
+    theme === "light"
+      ? upperBg === "#FFFFFF"
+        ? "#EEEFF1"
+        : towardsHex(background, foreground, 0.055)
+      : upperBg === "#20202B"
+        ? "#262635"
+        : upperBg === "#0F1011"
+          ? "#1C1D1E"
+          : towardsHex(background, foreground, 0.045);
+
+  const navSelected =
+    theme === "light"
+      ? upperBg === "#FFFFFF"
+        ? "#FDFDFD"
+        : towards(background, "#FFFFFF", 0.5)
+      : upperBg === "#20202B"
+        ? "#313142"
+        : withAlpha(foreground, 0.09);
+
+  const contrastBg =
+    theme === "light"
+      ? upperBg === "#FFFFFF"
+        ? "#F4F5F7"
+        : towards(background, foreground, 0.035)
+      : upperBg === "#20202B"
+        ? "#2D2D3D"
+        : withAlpha(foreground, 0.07);
+
+  const border =
+    theme === "light"
+      ? upperBg === "#FFFFFF"
+        ? "#DFE1E4"
+        : withAlpha(foreground, 0.11)
+      : upperBg === "#20202B"
+        ? "rgba(255, 255, 255, 0.085)"
+        : withAlpha(foreground, 0.1);
+
+  const accentContrast = luminance(accent) > 0.5 ? "#111318" : "#FFFFFF";
+  const navAlpha = opaque < 1 ? Math.max(opaque, 0.72) : 1;
 
   return {
     "--nuza-accent": accent,
@@ -223,11 +313,22 @@ export function appearanceVariables(
     "--nuza-fg": foreground,
     "--nuza-heading": towards(foreground, emphasis, 0.45),
     "--nuza-muted": towards(foreground, background, 0.45),
-    "--nuza-hairline": withAlpha(foreground, 0.1),
+    "--nuza-hairline": border,
     "--nuza-rule-strong": withAlpha(foreground, 0.4),
     "--nuza-surface": withAlpha(foreground, 0.045),
     "--nuza-surface-strong": withAlpha(foreground, 0.07),
     "--nuza-selection-idle": withAlpha(foreground, 0.09),
+
+    "--sn-nav-bg": withAlpha(navBgHex, navAlpha),
+    "--sn-nav-selected": navSelected,
+    "--sn-contrast-bg": contrastBg,
+    "--sn-border": border,
+    "--sn-pill-bg": theme === "light" ? "rgba(187, 190, 196, 0.24)" : withAlpha(foreground, 0.08),
+    "--sn-accent-contrast": accentContrast,
+
+    "--primary": accent,
+    "--primary-foreground": accentContrast,
+    "--ring": withAlpha(accent, 0.5),
 
     // Quiet enough to miss, there when looked for.
     "--nuza-scrollbar": withAlpha(foreground, 0.14),

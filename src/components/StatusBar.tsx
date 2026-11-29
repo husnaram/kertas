@@ -70,7 +70,7 @@ function StatusBar({
     // bar itself, so it is the same whichever way the room was lost.
     <div
       onContextMenu={openMenu}
-      className="@container flex items-center justify-between gap-2 overflow-hidden whitespace-nowrap font-bold font-mono shrink-0 h-7 compact:h-6 relative z-10"
+      className="@container flex items-center justify-between gap-2 overflow-hidden whitespace-nowrap font-bold font-mono shrink-0 h-7 compact:h-6 relative z-10 border-t border-[var(--sn-border)]"
       style={{ background: "var(--nuza-status-bg)" }}
     >
       <div className="flex h-full shrink-0 items-center">

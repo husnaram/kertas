@@ -1,5 +1,5 @@
 import { memo, Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { ArrowUpDown, FilePlus, Folder, Hash, ImagePlus, Layers, Pin, Regex, Search, X } from "lucide-react";
+import { ArrowUpDown, Folder, Hash, ImagePlus, Layers, Pin, Plus, Regex, Search, X } from "lucide-react";
 import { cn } from "cn";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
@@ -300,7 +300,7 @@ function NotesListPane({
     <section
       aria-label="Notes list"
       style={{ width }}
-      className="relative flex h-full shrink-0 select-none flex-col border-r border-[var(--nuza-hairline)] bg-[var(--nuza-bg)] text-zinc-200"
+      className="relative flex h-full shrink-0 select-none flex-col border-r border-[var(--sn-border)] bg-[var(--nuza-bg)] text-zinc-200"
     >
       {/* Drag handle between Column 2 and Column 3 */}
       <div
@@ -316,42 +316,33 @@ function NotesListPane({
 
       <header
         data-tauri-drag-region
-        className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--nuza-hairline)] px-3"
+        className="flex h-11 compact:h-9 shrink-0 items-center gap-2 border-b border-[var(--sn-border)] px-3"
       >
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-2">
           {scopeIcon}
-          <h2 className="truncate text-xs font-semibold tracking-tight text-zinc-200" title={scopeTitle}>
+          <h2 className="truncate text-[14px] font-semibold tracking-tight text-white" title={scopeTitle}>
             {scopeTitle}
           </h2>
           {hasFolder && (
-            <span className="shrink-0 rounded bg-zinc-800/70 px-1.5 py-0.5 text-[10px] tabular-nums text-zinc-400">
+            <span className="shrink-0 rounded-full bg-[var(--sn-pill-bg)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-zinc-400">
               {items.length}
             </span>
           )}
         </div>
 
         {hasFolder && (
-          <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
             {inAttachments && onAttachImages && (
               <button
                 type="button"
                 data-tauri-drag-region="false"
                 onClick={onAttachImages}
                 title="Attach images into attachments/"
-                className="cursor-pointer rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
+                className="cursor-pointer rounded-md p-1.5 text-zinc-400 transition-colors hover:bg-[var(--sn-contrast-bg)] hover:text-white"
               >
                 <ImagePlus size={14} />
               </button>
             )}
-            <button
-              type="button"
-              data-tauri-drag-region="false"
-              onClick={() => onCreateNote(scope.kind === "folder" && !inAttachments ? scope.path : undefined)}
-              title="New Note"
-              className="cursor-pointer rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
-            >
-              <FilePlus size={14} />
-            </button>
             <button
               type="button"
               data-tauri-drag-region="false"
@@ -362,20 +353,34 @@ function NotesListPane({
               title="Sort Notes"
               aria-label="Sort notes"
               className={cn(
-                "cursor-pointer rounded p-1 transition-colors hover:bg-zinc-800 hover:text-white",
+                "cursor-pointer rounded-md p-1.5 transition-colors hover:bg-[var(--sn-contrast-bg)] hover:text-white",
                 sort === "modified" && !sortReversed ? "text-zinc-400" : "text-[var(--nuza-accent)]"
               )}
             >
               <ArrowUpDown size={14} />
+            </button>
+            <button
+              type="button"
+              data-tauri-drag-region="false"
+              onClick={() => onCreateNote(scope.kind === "folder" && !inAttachments ? scope.path : undefined)}
+              title="New Note"
+              aria-label="New Note"
+              className="flex h-7 w-7 compact:h-6 compact:w-6 cursor-pointer items-center justify-center rounded-full shadow-2xs transition hover:brightness-110"
+              style={{
+                backgroundColor: "var(--nuza-accent)",
+                color: "var(--sn-accent-contrast)",
+              }}
+            >
+              <Plus size={15} strokeWidth={2.4} />
             </button>
           </div>
         )}
       </header>
 
       {hasFolder && (
-        <div className="shrink-0 border-b border-[var(--nuza-hairline)] px-2.5 py-2">
-          <div className="group/search flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/50 px-2 py-1 transition-colors focus-within:border-zinc-600 focus-within:bg-zinc-900/80">
-            <Search className="h-3 w-3 shrink-0 text-zinc-500" />
+        <div className="shrink-0 border-b border-[var(--sn-border)] px-3 py-2">
+          <div className="group/search flex h-8 items-center gap-2 rounded-md border border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-2.5 transition-colors focus-within:border-[var(--nuza-accent)]">
+            <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
             <input
               ref={searchRef}
               value={query}
@@ -395,7 +400,7 @@ function NotesListPane({
               }}
               placeholder={regex ? "Regex filter…" : "Search notes…"}
               aria-label="Filter notes"
-              className="min-w-0 flex-1 bg-transparent text-xs text-white outline-none placeholder:text-zinc-600"
+              className="min-w-0 flex-1 bg-transparent text-[13px] text-white outline-none placeholder:text-zinc-500"
             />
             <button
               type="button"
@@ -407,13 +412,13 @@ function NotesListPane({
               aria-pressed={regex}
               className={cn(
                 "shrink-0 cursor-pointer rounded p-0.5 transition-colors hover:text-white",
-                regex ? "text-[var(--nuza-accent)]" : "text-zinc-600"
+                regex ? "text-[var(--nuza-accent)]" : "text-zinc-500"
               )}
             >
-              <Regex className="h-3 w-3" />
+              <Regex className="h-3.5 w-3.5" />
             </button>
             {searchShortcut && !query && (
-              <kbd className="shrink-0 font-sans text-[10px] text-zinc-600 group-focus-within/search:hidden">
+              <kbd className="shrink-0 font-sans text-[10px] text-zinc-500 group-focus-within/search:hidden">
                 {searchShortcut}
               </kbd>
             )}
@@ -427,7 +432,7 @@ function NotesListPane({
                 title="Clear search"
                 className="shrink-0 cursor-pointer rounded text-zinc-500 transition-colors hover:text-white"
               >
-                <X className="h-3 w-3" />
+                <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
@@ -448,14 +453,14 @@ function NotesListPane({
           e.preventDefault();
           void onAttachFiles(scope.path, dropped);
         }}
-        className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2 compact:py-1"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto"
       >
         {!hasFolder ? (
-          <p className="px-2 py-6 text-center text-xs text-zinc-600">
+          <p className="px-4 py-8 text-center text-xs text-zinc-500">
             Open a folder from the left rail to browse notes and attachments.
           </p>
         ) : items.length === 0 ? (
-          <div className="px-2 py-6 text-center text-xs text-zinc-600">
+          <div className="px-4 py-8 text-center text-xs text-zinc-500">
             {query
               ? "No matching notes or files."
               : inAttachments
@@ -491,14 +496,31 @@ function NotesListPane({
                   setContextMenu({ x: e.clientX, y: e.clientY, item });
                 }}
                 className={cn(
-                  "group relative flex cursor-pointer flex-col gap-0.5 rounded-md border-l-2 px-2.5 py-2 transition-colors compact:py-1.5",
+                  "group relative flex cursor-pointer flex-col gap-1 border-b border-l-[3px] border-b-[var(--sn-border)] px-3 py-2.5 transition-colors compact:py-2",
                   active
-                    ? "border-[var(--nuza-accent)] bg-white/10 text-zinc-100"
-                    : "border-transparent text-zinc-300 hover:bg-zinc-800/45 hover:text-white"
+                    ? "border-l-[var(--nuza-accent)] bg-[var(--sn-contrast-bg)] text-white"
+                    : "border-l-transparent text-zinc-200 hover:bg-[var(--sn-contrast-bg)]/55"
                 )}
               >
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   {item.kind === "attachment" && <FileIcon name={item.name} />}
+                  {item.kind === "note" && item.pinned && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onTogglePin(item.path);
+                      }}
+                      title="Unpin note"
+                      className="flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full transition hover:brightness-110"
+                      style={{
+                        backgroundColor: "var(--nuza-accent)",
+                        color: "var(--sn-accent-contrast)",
+                      }}
+                    >
+                      <Pin size={9} />
+                    </button>
+                  )}
                   {isRenaming ? (
                     <div className="min-w-0 flex-1" onClick={(e) => e.stopPropagation()}>
                       <InlineInput
@@ -506,11 +528,11 @@ function NotesListPane({
                         validate={nameProblem}
                         onSubmit={(name) => void submitRename(item.path, name)}
                         onCancel={() => setRenamingPath(null)}
-                        className="w-full rounded bg-zinc-950 px-1.5 py-0.5 text-xs text-white outline outline-1 outline-[var(--nuza-accent)]"
+                        className="w-full rounded bg-[var(--nuza-bg)] px-1.5 py-0.5 text-xs text-white outline outline-1 outline-[var(--nuza-accent)]"
                       />
                     </div>
                   ) : (
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-snug">
+                    <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold leading-snug">
                       {item.title}
                     </span>
                   )}
@@ -520,20 +542,15 @@ function NotesListPane({
                       className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--nuza-accent)]"
                     />
                   )}
-                  {item.kind === "note" && (
+                  {item.kind === "note" && !item.pinned && (
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         onTogglePin(item.path);
                       }}
-                      title={item.pinned ? "Unpin note" : "Pin note"}
-                      className={cn(
-                        "shrink-0 cursor-pointer rounded p-0.5 transition-opacity",
-                        item.pinned
-                          ? "text-[var(--nuza-accent)] opacity-100"
-                          : "text-zinc-600 opacity-0 hover:text-zinc-200 group-hover:opacity-100"
-                      )}
+                      title="Pin note"
+                      className="shrink-0 cursor-pointer rounded p-0.5 text-zinc-500 opacity-0 transition-opacity hover:text-white group-hover:opacity-100"
                     >
                       <Pin size={11} />
                     </button>
@@ -541,7 +558,7 @@ function NotesListPane({
                   {item.modified && (
                     <span
                       title={fullDate(item.modified)}
-                      className="shrink-0 text-[10px] tabular-nums text-zinc-500"
+                      className="shrink-0 text-[11px] tabular-nums text-zinc-500"
                     >
                       {timeAgo(item.modified, now)}
                     </span>
@@ -549,7 +566,7 @@ function NotesListPane({
                 </div>
 
                 {(hit?.preview || item.snippet) && (
-                  <p className="line-clamp-2 text-[11px] leading-relaxed text-zinc-500">
+                  <p className="line-clamp-2 text-[12px] leading-relaxed text-zinc-400">
                     {hit ? (
                       <MatchedText name={hit.preview} highlight={previewHighlight(hit)} />
                     ) : (
@@ -559,7 +576,9 @@ function NotesListPane({
                 )}
 
                 {scope.kind !== "folder" && item.folderLabel && (
-                  <span className="truncate text-[10px] text-zinc-600">{item.folderLabel}</span>
+                  <span className="inline-flex w-fit max-w-full items-center gap-1 truncate rounded bg-[var(--sn-pill-bg)] px-1.5 py-0.5 text-[11px] text-zinc-400">
+                    {item.folderLabel}
+                  </span>
                 )}
               </div>
             );

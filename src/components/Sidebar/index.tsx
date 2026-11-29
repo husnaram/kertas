@@ -694,7 +694,7 @@ function Sidebar({
   const directoryEntries = useMemo(() => data.filter((entry) => entry.isDirectory), [data]);
 
   return (
-    <aside className="relative flex h-full w-full shrink-0 flex-col border-r border-[var(--nuza-hairline)] bg-[var(--nuza-bg)] text-zinc-300">
+    <aside className="relative flex h-full w-full shrink-0 flex-col border-r border-[var(--sn-border)] bg-[var(--sn-nav-bg)] text-zinc-200">
       <div
         onPointerDown={onResizeStart}
         onDoubleClick={onResizeReset}
@@ -710,12 +710,12 @@ function Sidebar({
       <div
         data-tauri-drag-region
         className={cn(
-          "flex h-12 shrink-0 items-center justify-between gap-1 border-b border-[var(--nuza-hairline)] px-3",
+          "flex h-11 compact:h-9 shrink-0 items-center justify-between gap-1.5 border-b border-[var(--sn-border)] px-3",
           isMacPlatform() && side === "left" ? "pl-20" : ""
         )}
       >
         <h2
-          className="truncate text-xs font-semibold uppercase tracking-wider text-zinc-400"
+          className="truncate text-[13px] font-semibold tracking-tight text-white"
           title={rootPath ?? undefined}
         >
           {folderLabel}
@@ -726,14 +726,14 @@ function Sidebar({
             <button
               onClick={() => beginCreate("file")}
               title={headerTargetName ? `New Note in ${headerTargetName}` : "New Note"}
-              className="cursor-pointer rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-white"
+              className="cursor-pointer rounded-md p-1 text-zinc-400 transition-colors hover:bg-[var(--sn-nav-selected)] hover:text-white"
             >
               <FilePlus className="h-3.5 w-3.5" />
             </button>
             <button
               onClick={() => beginCreate("folder")}
               title={headerTargetName ? `New Folder in ${headerTargetName}` : "New Folder"}
-              className="cursor-pointer rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-white"
+              className="cursor-pointer rounded-md p-1 text-zinc-400 transition-colors hover:bg-[var(--sn-nav-selected)] hover:text-white"
             >
               <FolderPlus className="h-3.5 w-3.5" />
             </button>
@@ -741,7 +741,7 @@ function Sidebar({
               <button
                 onClick={collapseAll}
                 title="Collapse Folders"
-                className="cursor-pointer rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-white"
+                className="cursor-pointer rounded-md p-1 text-zinc-400 transition-colors hover:bg-[var(--sn-nav-selected)] hover:text-white"
               >
                 <ChevronsDownUp className="h-3.5 w-3.5" />
               </button>
@@ -751,34 +751,37 @@ function Sidebar({
       </div>
 
       {hasFolder && (
-        <nav aria-label="Library views" className="shrink-0 space-y-0.5 px-2 pt-2">
+        <nav aria-label="Library views" className="shrink-0 space-y-0.5 px-2 pt-2.5">
+          <div className="px-2 pb-1 text-[11px] font-semibold tracking-wide text-zinc-500">Views</div>
           <button
             type="button"
             onClick={() => onScopeChange({ kind: "all" })}
             className={cn(
-              "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs font-medium transition-colors compact:py-1",
+              "flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors compact:py-1",
               scope.kind === "all"
-                ? "bg-white/10 text-zinc-100"
-                : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200"
+                ? "bg-[var(--sn-nav-selected)] text-white shadow-2xs"
+                : "text-zinc-300 hover:bg-[var(--sn-nav-selected)]/60 hover:text-white"
             )}
           >
-            <Layers size={13} className="shrink-0 text-[var(--nuza-accent)]" />
+            <Layers size={14} className="shrink-0 text-[var(--nuza-accent)]" />
             <span className="truncate">All Notes</span>
-            <span className="ml-auto shrink-0 text-[10px] tabular-nums text-zinc-500">{notes.length}</span>
+            <span className="ml-auto shrink-0 text-[11px] font-medium tabular-nums text-zinc-500">
+              {notes.length}
+            </span>
           </button>
           <button
             type="button"
             onClick={() => onScopeChange({ kind: "pinned" })}
             className={cn(
-              "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs font-medium transition-colors compact:py-1",
+              "flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors compact:py-1",
               scope.kind === "pinned"
-                ? "bg-white/10 text-zinc-100"
-                : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200"
+                ? "bg-[var(--sn-nav-selected)] text-white shadow-2xs"
+                : "text-zinc-300 hover:bg-[var(--sn-nav-selected)]/60 hover:text-white"
             )}
           >
-            <Pin size={13} className="shrink-0 text-[var(--nuza-accent)]" />
+            <Pin size={14} className="shrink-0 text-[var(--nuza-accent)]" />
             <span className="truncate">Pinned</span>
-            <span className="ml-auto shrink-0 text-[10px] tabular-nums text-zinc-500">
+            <span className="ml-auto shrink-0 text-[11px] font-medium tabular-nums text-zinc-500">
               {shownPins.length}
             </span>
           </button>
@@ -851,7 +854,11 @@ function Sidebar({
             {onOpenFolder && (
               <button
                 onClick={onOpenFolder}
-                className="cursor-pointer rounded bg-zinc-700 px-3 py-1.5 text-xs text-white transition-colors hover:bg-zinc-600"
+                className="cursor-pointer rounded-md px-3.5 py-1.5 text-xs font-medium transition hover:brightness-110"
+                style={{
+                  backgroundColor: "var(--nuza-accent)",
+                  color: "var(--sn-accent-contrast)",
+                }}
               >
                 Open Folder
               </button>
@@ -863,13 +870,13 @@ function Sidebar({
               type="button"
               onClick={() => onScopeChange({ kind: "folder", path: rootPath })}
               className={cn(
-                "mb-1 flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs transition-colors compact:py-0.5",
+                "mb-1 flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-left text-[13px] transition-colors compact:py-0.5",
                 scope.kind === "folder" && samePath(scope.path, rootPath)
-                  ? "bg-white/10 text-zinc-100"
-                  : "text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-200"
+                  ? "bg-[var(--sn-nav-selected)] font-medium text-white shadow-2xs"
+                  : "text-zinc-300 hover:bg-[var(--sn-nav-selected)]/60 hover:text-white"
               )}
             >
-              <Folder className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+              <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--nuza-accent)]" />
               <span className="truncate">/ (Root Folder)</span>
             </button>
             <ul className="space-y-0.5">

@@ -38,17 +38,17 @@ export default function Tags({ index, onOpen, selectedTag = null, onSelectTag }:
                   }}
                   aria-current={active ? "true" : undefined}
                   aria-expanded={onSelectTag ? undefined : open}
-                  className={`flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs transition-colors compact:py-0.5 ${
+                  className={`flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors compact:py-1 ${
                     active
-                      ? "bg-white/10 text-zinc-100"
-                      : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200"
+                      ? "bg-[var(--sn-nav-selected)] font-medium text-white shadow-2xs"
+                      : "text-zinc-300 hover:bg-[var(--sn-nav-selected)]/60 hover:text-white"
                   }`}
                 >
                   <span className="truncate">
                     <span className="text-[var(--nuza-accent)]">#</span>
                     {tag.name}
                   </span>
-                  <span className="ml-auto shrink-0 pl-2 text-[10px] tabular-nums text-zinc-600">
+                  <span className="ml-auto shrink-0 pl-2 text-[11px] font-medium tabular-nums text-zinc-500">
                     {tag.notes}
                   </span>
                 </button>
