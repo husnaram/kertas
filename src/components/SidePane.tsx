@@ -1,5 +1,4 @@
 import { Ref } from "react";
-import { X } from "lucide-react";
 import { fileNameOf } from "@/lib/media";
 import { openerFor } from "@/lib/openers";
 import ChangedOnDisk from "./ChangedOnDisk";
@@ -12,7 +11,6 @@ interface SidePaneProps {
   path: string;
   rootPath: string | null;
   activeNoteDir?: string;
-  isDirty: boolean;
   hasConflict: boolean;
   /** The note's file has gone from disk. */
   isMissing: boolean;
@@ -20,7 +18,6 @@ interface SidePaneProps {
   /** CodeMirror mounts itself in here, as in the main pane. */
   containerRef: Ref<HTMLDivElement>;
   onContextMenu: (event: React.MouseEvent) => void;
-  onClose: () => void;
   onReload: () => void;
   onKeepMine: () => void;
   /** Close a note whose file has gone, without writing it anywhere. */
@@ -30,20 +27,18 @@ interface SidePaneProps {
 }
 
 /**
- * The second pane, beside the first: a note, image, or PDF named across the
- * top. Closing it returns full width to the main Column 3 pane.
+ * The second pane, beside the first: its tab sits in EditorHeader above it.
+ * Closing it returns full width to the main Column 3 pane.
  */
 export default function SidePane({
   path,
   rootPath,
   activeNoteDir,
-  isDirty,
   hasConflict,
   isMissing,
   hasRecovered,
   containerRef,
   onContextMenu,
-  onClose,
   onReload,
   onKeepMine,
   onDiscardMissing,
@@ -59,27 +54,6 @@ export default function SidePane({
       aria-label={`${name}, in the split`}
       className="animate-fade-in flex min-w-0 flex-1 flex-col border-l border-[var(--sn-border)] print:hidden"
     >
-      <header className="flex h-8 shrink-0 items-center gap-2 border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)]/30 px-4 text-xs text-zinc-500">
-        <span className="truncate font-medium text-zinc-200" title={path}>
-          {name}
-        </span>
-        {isEditor && isDirty && (
-          <span
-            aria-label="Unsaved changes"
-            className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--nuza-accent)]"
-          />
-        )}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={`Close ${name}`}
-          title="Close the split"
-          className="sn-icon-btn ml-auto h-6 w-6 shrink-0"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </header>
-
       {isEditor && (
         <>
           <ChangedOnDisk

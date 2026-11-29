@@ -501,10 +501,10 @@ function App() {
   const returnFocusToEditor = useCallback(() => editorView?.focus(), [editorView]);
 
   useEffect(() => {
-    if (renamingTabPath && !openPaths.includes(renamingTabPath)) {
+    if (renamingTabPath && !openPaths.includes(renamingTabPath) && renamingTabPath !== sideFile) {
       setRenamingTabPath(null);
     }
-  }, [openPaths, renamingTabPath]);
+  }, [openPaths, renamingTabPath, sideFile]);
 
   const handleCreateNote = useCallback(
     async (folder?: string | null) => {
@@ -688,21 +688,22 @@ function App() {
   const tabMenuItems = useCallback(
     (path: string) => {
       // The scratch note has no file: nothing to show in a folder, no path to copy.
+      const isSide = path === sideFile;
       const isFile = !!rootPath && isWithin(path, rootPath);
       const copy = (text: string) =>
         void copyText(text).catch((error) => report("Couldn't copy that", error));
-      const others = tabsToClose(openPaths, path, "others");
-      const toTheRight = tabsToClose(openPaths, path, "right");
+      const others = isSide ? [] : tabsToClose(openPaths, path, "others");
+      const toTheRight = isSide ? [] : tabsToClose(openPaths, path, "right");
 
       return [
-        { label: "Close", onClick: () => closeFile(path) },
+        { label: "Close", onClick: () => (isSide ? closeSide() : closeFile(path)) },
         ...(others.length ? [{ label: "Close Others", onClick: () => closeFiles(others) }] : []),
         ...(toTheRight.length
           ? [{ label: "Close to the Right", onClick: () => closeFiles(toTheRight) }]
           : []),
         ...(isFile
           ? [
-              ...(path !== currentFile
+              ...(path !== currentFile && !isSide
                 ? [{ label: "Open to the Side", onClick: () => void openToSide(path) }]
                 : []),
               ...(NOTE_PATTERN.test(path)
@@ -728,7 +729,18 @@ function App() {
           : []),
       ];
     },
-    [rootPath, openPaths, currentFile, closeFile, closeFiles, openToSide, openInNewWindow, startTabRename]
+    [
+      rootPath,
+      openPaths,
+      currentFile,
+      sideFile,
+      closeFile,
+      closeFiles,
+      closeSide,
+      openToSide,
+      openInNewWindow,
+      startTabRename,
+    ]
   );
 
   const editorMenuItems = useCallback(
@@ -1269,6 +1281,8 @@ function App() {
                 onStartRenameTab={startTabRename}
                 onRenameTab={handleRenameTab}
                 onCancelTabRename={handleCancelTabRename}
+                sideFile={sideFile}
+                onCloseSide={closeSide}
               />
             </div>
           </div>
@@ -1294,7 +1308,6 @@ function App() {
                   />
                 </div>
               )}
-              {sideFile && isEditorMain && <div className="h-8 shrink-0 print:hidden" aria-hidden />}
 
               {hasActiveFile && currentOpener === "image" && (
                 <ImageViewerPane
@@ -1384,14 +1397,12 @@ function App() {
                     ? directoryOf(currentFile)
                     : undefined
                 }
-                isDirty={dirtyPaths.has(sideFile)}
                 hasConflict={conflicts.has(sideFile)}
                 isMissing={missing.has(sideFile)}
                 onDiscardMissing={() => void discardMissing(sideFile)}
                 hasRecovered={recovered.has(sideFile)}
                 containerRef={sideContainer}
                 onContextMenu={(event) => openEditorMenu(event, sideView)}
-                onClose={closeSide}
                 onReload={() => void reloadFromDisk(sideFile)}
                 onKeepMine={() => void keepMine(sideFile)}
                 onRestore={() => void restoreRecovered(sideFile)}

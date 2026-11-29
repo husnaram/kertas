@@ -38,6 +38,10 @@ interface EditorHeaderProps {
   onRenameTab?: (path: string, newName: string) => Promise<void> | void;
   /** Cancels inline tab rename. */
   onCancelTabRename?: () => void;
+  /** The file open in the right split pane, if any. */
+  sideFile?: string | null;
+  /** Closes the right split pane. */
+  onCloseSide?: () => void;
 }
 
 /**
@@ -107,12 +111,95 @@ function EditorHeader({
   onStartRenameTab,
   onRenameTab,
   onCancelTabRename,
+  sideFile = null,
+  onCloseSide,
 }: EditorHeaderProps) {
   // macOS traffic lights overlay the top-left corner of the window, so Column 3
   // only clears them when Columns 1 & 2 are collapsed, on the right, or in single-note mode.
   const leadingPadding = isMacPlatform() && showTrafficLightPadding ? "pl-24" : "pl-4";
-  const isCurrentDirty = hasActiveFile && dirtyPaths.has(currentFile);
+  const isCurrentDirty =
+    (hasActiveFile && dirtyPaths.has(currentFile)) || (!!sideFile && dirtyPaths.has(sideFile));
   const saveLabel = isCurrentDirty ? (autoSave ? "Saving…" : "Unsaved") : "Saved";
+
+  const actions = (
+    <div className="ml-auto flex shrink-0 items-center gap-1.5">
+      {(hasActiveFile || !!sideFile) && (
+        <>
+          <span className="mr-1 text-[11px] font-medium text-zinc-500">{saveLabel}</span>
+          <button
+            data-tauri-drag-region="false"
+            title="Save now"
+            aria-label="Save note"
+            className="sn-icon-btn p-1.5 text-sm"
+            onClick={onSave}
+          >
+            <Save size={14} />
+          </button>
+        </>
+      )}
+
+      <div
+        className={
+          hasActiveFile || !!sideFile
+            ? "ml-1 border-l border-[var(--sn-border)] pl-2.5 flex items-center h-4"
+            : "flex items-center h-4"
+        }
+      >
+        <button
+          title="Toggle navigation panes"
+          aria-label="Toggle sidebar"
+          onClick={onToggleSidebar}
+          className="sn-icon-btn p-1"
+        >
+          <PanelLeft size={16} />
+        </button>
+      </div>
+    </div>
+  );
+
+  if (sideFile && !single) {
+    return (
+      <header className="relative flex h-11 compact:h-9 shrink-0 border-b border-[var(--sn-border)]">
+        <div data-tauri-drag-region className={`flex min-w-0 flex-1 items-center pr-3 ${leadingPadding}`}>
+          <TabBar
+            paths={openPaths}
+            activePath={currentFile}
+            dirtyPaths={dirtyPaths}
+            missingPaths={missingPaths}
+            onSelect={onSelectTab}
+            onClose={onCloseTab}
+            onReorder={onReorderTabs}
+            onMenu={onTabMenu}
+            onTearOff={onTearOffTab}
+            renamingPath={renamingPath}
+            onStartRename={onStartRenameTab}
+            onRename={onRenameTab}
+            onCancelRename={onCancelTabRename}
+          />
+        </div>
+        <div
+          data-tauri-drag-region
+          className="flex min-w-0 flex-1 items-center gap-4 border-l border-[var(--sn-border)] pl-3 pr-4"
+        >
+          <TabBar
+            paths={[sideFile]}
+            activePath={sideFile}
+            dirtyPaths={dirtyPaths}
+            missingPaths={missingPaths}
+            onSelect={() => {}}
+            onClose={() => onCloseSide?.()}
+            onReorder={() => {}}
+            onMenu={onTabMenu}
+            renamingPath={renamingPath}
+            onStartRename={onStartRenameTab}
+            onRename={onRenameTab}
+            onCancelRename={onCancelTabRename}
+          />
+          {actions}
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header
@@ -144,39 +231,7 @@ function EditorHeader({
         />
       )}
 
-      <div className="ml-auto flex shrink-0 items-center gap-1.5">
-        {hasActiveFile && (
-          <>
-            <span className="mr-1 text-[11px] font-medium text-zinc-500">{saveLabel}</span>
-            <button
-              data-tauri-drag-region="false"
-              title="Save now"
-              aria-label="Save note"
-              className="sn-icon-btn p-1.5 text-sm"
-              onClick={onSave}
-            >
-              <Save size={14} />
-            </button>
-          </>
-        )}
-
-        <div
-          className={
-            hasActiveFile
-              ? "ml-1 border-l border-[var(--sn-border)] pl-2.5 flex items-center h-4"
-              : "flex items-center h-4"
-          }
-        >
-          <button
-            title="Toggle navigation panes"
-            aria-label="Toggle sidebar"
-            onClick={onToggleSidebar}
-            className="sn-icon-btn p-1"
-          >
-            <PanelLeft size={16} />
-          </button>
-        </div>
-      </div>
+      {actions}
     </header>
   );
 }

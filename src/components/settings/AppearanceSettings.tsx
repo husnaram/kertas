@@ -121,37 +121,45 @@ export default function AppearanceSettings({
       },
     });
 
+  const activePreset = THEME_PRESETS.find(
+    (preset) =>
+      windowTheme === preset.theme &&
+      palette.background.toUpperCase() === preset.background.toUpperCase() &&
+      appearance.accent.toUpperCase() === preset.accent.toUpperCase()
+  );
+
   return (
     <div className="divide-y divide-[var(--sn-border)]">
       <SettingRow
         title="Style Preset"
         description="Standard Notes-inspired palettes with matching sidebar contrast"
       >
-        <div className="flex flex-wrap justify-end gap-1.5">
-          {THEME_PRESETS.map((preset) => {
-            const active =
-              windowTheme === preset.theme &&
-              palette.background.toUpperCase() === preset.background.toUpperCase() &&
-              appearance.accent.toUpperCase() === preset.accent.toUpperCase();
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => applyPreset(preset)}
-                className={`flex cursor-pointer items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-xs transition-colors ${
-                  active
-                    ? "border-[var(--nuza-accent)] bg-[var(--sn-nav-selected)] font-semibold text-white shadow-2xs"
-                    : "border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] text-zinc-300 hover:border-[var(--nuza-muted)] hover:text-white"
-                }`}
-              >
-                <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/20"
-                  style={{ backgroundColor: preset.accent }}
-                />
-                <span>{preset.label}</span>
-              </button>
-            );
-          })}
+        <div className="flex items-center gap-2">
+          <span
+            aria-hidden
+            className="h-3 w-3 shrink-0 rounded-full border border-white/20"
+            style={{ backgroundColor: appearance.accent }}
+          />
+          <select
+            aria-label="Style Preset"
+            className="sn-input min-w-[156px] cursor-pointer px-2.5 py-1.5 text-xs"
+            value={activePreset?.id ?? "custom"}
+            onChange={(event) => {
+              const preset = THEME_PRESETS.find((item) => item.id === event.target.value);
+              if (preset) applyPreset(preset);
+            }}
+          >
+            {!activePreset && (
+              <option value="custom" disabled>
+                Custom
+              </option>
+            )}
+            {THEME_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {preset.label}
+              </option>
+            ))}
+          </select>
         </div>
       </SettingRow>
 

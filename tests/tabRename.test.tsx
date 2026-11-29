@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import EditorHeader from "../src/components/EditorHeader";
 import TabBar from "../src/components/TabBar";
 
 const noop = () => {};
@@ -46,5 +47,32 @@ describe("inline tab rename", () => {
 
     expect(html).not.toContain('aria-label="Rename note tab"');
     expect(html).toContain("alpha");
+  });
+});
+
+describe("split EditorHeader tabs", () => {
+  test("renders the side note in its own top tab strip matching normal tabs", () => {
+    const html = renderToStaticMarkup(
+      <EditorHeader
+        openPaths={["/vault/Dikirim Kapan.md"]}
+        currentFile="/vault/Dikirim Kapan.md"
+        dirtyPaths={new Set()}
+        missingPaths={new Set()}
+        sideFile="/vault/Untitled 2.md"
+        onSelectTab={noop}
+        onCloseTab={noop}
+        onCloseSide={noop}
+        onReorderTabs={noop}
+        onTabMenu={noop}
+        onTearOffTab={noop}
+        onSave={noop}
+        onToggleSidebar={noop}
+      />
+    );
+
+    expect(html).toContain("Dikirim Kapan");
+    expect(html).toContain("Untitled 2");
+    expect(html).toContain('aria-label="Close Untitled 2.md"');
+    expect(html.match(/role="tablist"/g)?.length).toBe(2);
   });
 });
