@@ -941,6 +941,9 @@ function loadMermaid() {
 /** Distinct ids for each render, which Mermaid needs for the SVG it builds. */
 let diagrams = 0;
 
+/** Last serialized theme config passed to `mermaid.initialize` to avoid redundant calls. */
+let lastMermaidConfig = "";
+
 /** A colour from the app's palette, as Mermaid wants it: a value, not a variable. */
 function themeColour(name: string, fallback: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -985,26 +988,36 @@ export class MermaidWidget extends WidgetType {
     loadMermaid().then(
       async (renderer) => {
         const dark = document.documentElement.dataset.theme !== "light";
-        renderer.initialize({
-          startOnLoad: false,
-          securityLevel: "strict",
-          theme: "base",
-          // Measured and drawn in the note's own font: the boxes are sized to
-          // the labels in it, and a font of their own would spill out of them.
-          fontFamily: getComputedStyle(view.contentDOM).fontFamily,
-          themeVariables: {
-            darkMode: dark,
-            background: themeColour("--nuza-bg", dark ? "#1e1e1e" : "#fbfbfa"),
-            primaryColor: themeColour("--nuza-bg", dark ? "#1e1e1e" : "#fbfbfa"),
-            primaryTextColor: themeColour("--nuza-fg", dark ? "#d4d4d8" : "#3f3f46"),
-            primaryBorderColor: themeColour("--nuza-accent", "#ff9696"),
-            lineColor: themeColour("--nuza-muted", "#8b8b92"),
-            textColor: themeColour("--nuza-fg", dark ? "#d4d4d8" : "#3f3f46"),
-          },
-        });
+        const fontFamily = getComputedStyle(view.contentDOM).fontFamily;
+        const themeVariables = {
+          darkMode: dark,
+          background: themeColour("--nuza-bg", dark ? "#1e1e1e" : "#fbfbfa"),
+          primaryColor: themeColour("--nuza-bg", dark ? "#1e1e1e" : "#fbfbfa"),
+          primaryTextColor: themeColour("--nuza-fg", dark ? "#d4d4d8" : "#3f3f46"),
+          primaryBorderColor: themeColour("--nuza-accent", "#ff9696"),
+          lineColor: themeColour("--nuza-muted", "#8b8b92"),
+          textColor: themeColour("--nuza-fg", dark ? "#d4d4d8" : "#3f3f46"),
+        };
+        const configKey = JSON.stringify({ dark, fontFamily, themeVariables });
+        if (configKey !== lastMermaidConfig) {
+          renderer.initialize({
+            startOnLoad: false,
+            securityLevel: "strict",
+            theme: "base",
+            // Measured and drawn in the note's own font: the boxes are sized to
+            // the labels in it, and a font of their own would spill out of them.
+            fontFamily,
+            themeVariables,
+          });
+          lastMermaidConfig = configKey;
+        }
         try {
-          const { svg } = await renderer.render(`nuza-mermaid-${++diagrams}`, this.source);
-          stage.innerHTML = svg;
+          const { svg } = await renderer.render(`kertas-mermaid-${++diagrams}`, this.source);
+          const safeSvg = parseSafeSvg(svg);
+          if (!safeSvg) {
+            throw new Error("Invalid SVG returned by Mermaid");
+          }
+          stage.replaceChildren(safeSvg);
           stage.classList.remove("cm-md-mermaid-source", "cm-md-mermaid-error");
           wrapper.append(expand);
         } catch (error) {

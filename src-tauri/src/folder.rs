@@ -53,6 +53,8 @@ pub(crate) fn adopt_folder<R: tauri::Runtime>(
         // The notes of the folder being left are no longer anything to be out
         // of date with.
         locked(&vault.known).clear();
+        locked(&vault.chosen).clear();
+        locked(&vault.write_locks).clear();
     }
 
     // Started over before the watcher is, so that what the watcher reports

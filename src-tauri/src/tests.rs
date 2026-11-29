@@ -2666,3 +2666,58 @@ fn the_vaults_gitignore_files_leave_entries_out() {
     ));
     assert!(!ignores_within(&root, &root.join("notes").join("a.md")));
 }
+
+#[test]
+fn within_vault_or_deleted_allows_trashed_subtrees_and_blocks_escapes() {
+    use crate::state::within_vault_or_deleted;
+
+    let vault_dir = tempfile::tempdir().unwrap();
+    let outside_dir = tempfile::tempdir().unwrap();
+    let root = vault_dir.path().canonicalize().unwrap();
+    let vault = Vault::default();
+    *locked(&vault.root) = Some(root.clone());
+
+    let missing_tree = root.join("deleted-folder").join("sub").join("note.md");
+    let ok = within_vault_or_deleted(&vault, &missing_tree)
+        .expect("missing subfolder inside vault should resolve cleanly");
+    assert_eq!(ok, missing_tree);
+
+    let traversal = root.join("missing").join("..").join("..").join("etc").join("passwd");
+    assert!(within_vault_or_deleted(&vault, &traversal).is_err());
+
+    let outside_missing = outside_dir.path().join("other").join("note.md");
+    assert!(within_vault_or_deleted(&vault, &outside_missing).is_err());
+}
+
+#[test]
+fn store_note_uses_per_path_write_lock_for_parallel_saves() {
+    use crate::files::store_note;
+    use crate::state::write_lock;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let note = root.join("concurrent.md");
+    fs::write(&note, "initial").unwrap();
+
+    let vault = Arc::new(Vault::default());
+    *locked(&vault.root) = Some(root.clone());
+    remember(&vault, &note);
+
+    let same_a = write_lock(&vault, &note);
+    let same_b = write_lock(&vault, &note);
+    let other = write_lock(&vault, &root.join("other.md"));
+    assert!(Arc::ptr_eq(&same_a, &same_b));
+    assert!(!Arc::ptr_eq(&same_a, &other));
+
+    let v1 = Arc::clone(&vault);
+    let n1 = note.clone();
+    let h1 = std::thread::spawn(move || store_note(&v1, &n1, b"first write", false));
+    let v2 = Arc::clone(&vault);
+    let n2 = note.clone();
+    let h2 = std::thread::spawn(move || store_note(&v2, &n2, b"second write", false));
+
+    h1.join().unwrap().unwrap();
+    h2.join().unwrap().unwrap();
+    let final_text = contents(&note);
+    assert!(final_text == "first write" || final_text == "second write");
+}

@@ -936,6 +936,9 @@ pub(crate) fn store_note(
     bytes: &[u8],
     force: bool,
 ) -> Result<(), String> {
+    let path_lock = crate::state::write_lock(vault, path);
+    let _guard = locked(&path_lock);
+
     if !force && changed_since_read(vault, path) {
         return Err(CHANGED_ON_DISK.to_string());
     }

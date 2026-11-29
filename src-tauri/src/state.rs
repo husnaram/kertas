@@ -34,6 +34,9 @@ pub(crate) struct Vault {
     /// Every file in the folder, and the text of the notes, kept current as
     /// the folder changes - what search, quick-open and the scans read.
     pub(crate) index: Arc<crate::index::VaultIndex>,
+    /// Per-path write locks so overlapping saves for the same note serialize
+    /// instead of racing `changed_since_read` or temporary-file replacement.
+    pub(crate) write_locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
 }
 
 /// Every window's vault, by the window's label.
@@ -195,6 +198,54 @@ pub(crate) fn within_vault_to_create(vault: &Vault, path: &Path) -> Result<PathB
 
     let resolved = parent.canonicalize().map_err(|e| e.to_string())?;
     allow(vault, resolved.join(name))
+}
+
+/// Returns the per-path mutex coordinating writes to `path`.
+pub(crate) fn write_lock(vault: &Vault, path: &Path) -> Arc<Mutex<()>> {
+    locked(&vault.write_locks)
+        .entry(path.to_path_buf())
+        .or_default()
+        .clone()
+}
+
+/// Validates a path whose target or deleted parent folders may no longer exist
+/// on disk (e.g. cleaning up crash recovery after trashing a folder) by
+/// canonicalizing its nearest existing ancestor and checking `..` traversal.
+pub(crate) fn within_vault_or_deleted(vault: &Vault, path: &Path) -> Result<PathBuf, String> {
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("Invalid path".to_string());
+    }
+    if path.symlink_metadata().is_ok() {
+        return within_vault(vault, path);
+    }
+
+    let mut tail = Vec::new();
+    let mut cursor = path;
+    loop {
+        match cursor.symlink_metadata() {
+            Ok(_) => {
+                let resolved = cursor.canonicalize().map_err(|e| e.to_string())?;
+                let mut full = resolved;
+                for segment in tail.into_iter().rev() {
+                    full.push(segment);
+                }
+                return allow(vault, full);
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                let Some(name) = cursor.file_name() else {
+                    return Err("Cannot resolve this path".to_string());
+                };
+                tail.push(name.to_os_string());
+                cursor = cursor
+                    .parent()
+                    .ok_or_else(|| "Cannot resolve this path".to_string())?;
+            }
+            Err(err) => return Err(err.to_string()),
+        }
+    }
 }
 
 /// What each window has been asked to open, until it has asked for it.

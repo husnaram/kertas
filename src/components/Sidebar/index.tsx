@@ -45,7 +45,7 @@ import {
 } from "@/lib/fileTree";
 import { withNoteExtension } from "@/lib/entryName";
 import { movableInto, outermost, rowsBetween } from "@/lib/treeSelection";
-import { samePath } from "@/lib/path";
+import { isWithin, samePath } from "@/lib/path";
 import { usePersistedState } from "@/hooks/usePersistedState";
 import { TreeContext, TreeActions, ContextMenuState, PendingCreate, createTreeMarks } from "./TreeContext";
 import FileTreeNode, { NewEntryRow } from "./FileTreeNode";
@@ -289,7 +289,7 @@ function Sidebar({
   const [storedView, setView] = usePersistedState<SidebarView>("sidebarView", "files");
   const view = readView(storedView);
   // Only for a note in the vault: the scratch note has no name to link to.
-  const inVault = !!rootPath && currentFile.startsWith(rootPath);
+  const inVault = !!rootPath && isWithin(currentFile, rootPath);
   /**
    * The row selected in the tree, as in VS Code's explorer: the last one
    * clicked, stepped to with the keys or just made, or the note that was

@@ -199,10 +199,12 @@ pub(crate) fn prune_in_background(app_handle: &tauri::AppHandle) {
 /// first appeared.
 #[tauri::command]
 pub(crate) async fn keep_recovery(
-    app_handle: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     path: String,
     content: String,
 ) -> Result<(), String> {
+    crate::state::within_vault_to_write(&crate::state::vault_of(&window), Path::new(&path))?;
+    let app_handle = window.app_handle().clone();
     off_thread(move || {
         let dir = recovery_dir(&app_handle)?;
         let kept = Recovery {
@@ -221,9 +223,11 @@ pub(crate) async fn keep_recovery(
 /// them, an app that goes away again should still have them to offer.
 #[tauri::command]
 pub(crate) async fn take_recovery(
-    app_handle: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     path: String,
 ) -> Result<Option<String>, String> {
+    crate::state::within_vault_or_deleted(&crate::state::vault_of(&window), Path::new(&path))?;
+    let app_handle = window.app_handle().clone();
     off_thread(move || {
         let dir = recovery_dir(&app_handle)?;
         Ok(kept_for(&dir, &path))
@@ -234,9 +238,11 @@ pub(crate) async fn take_recovery(
 /// Forgets them, once the question has been answered either way.
 #[tauri::command]
 pub(crate) async fn drop_recovery(
-    app_handle: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     path: String,
 ) -> Result<(), String> {
+    crate::state::within_vault_or_deleted(&crate::state::vault_of(&window), Path::new(&path))?;
+    let app_handle = window.app_handle().clone();
     off_thread(move || {
         let dir = recovery_dir(&app_handle)?;
         drop_kept(&dir, &path)
