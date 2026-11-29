@@ -2682,7 +2682,12 @@ fn within_vault_or_deleted_allows_trashed_subtrees_and_blocks_escapes() {
         .expect("missing subfolder inside vault should resolve cleanly");
     assert_eq!(ok, missing_tree);
 
-    let traversal = root.join("missing").join("..").join("..").join("etc").join("passwd");
+    let traversal = root
+        .join("missing")
+        .join("..")
+        .join("..")
+        .join("etc")
+        .join("passwd");
     assert!(within_vault_or_deleted(&vault, &traversal).is_err());
 
     let outside_missing = outside_dir.path().join("other").join("note.md");

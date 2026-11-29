@@ -4,12 +4,12 @@ use std::sync::{LazyLock, Mutex};
 use typst::diag::{FileError, FileResult};
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::layout::{Abs, Size};
+use typst::syntax::{FileId, Source};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst::{Library, LibraryExt, World};
 use typst_layout::PagedDocument;
 use typst_svg::SvgOptions;
-use typst::syntax::{FileId, Source};
 
 /// Base font size Typst typesets equations at. Replacing `pt` dimensions with
 /// multiples of this lets rendered math scale directly with the editor's `em`.
@@ -107,7 +107,11 @@ fn build_document(expr: &str, block: bool) -> Result<String, String> {
     } else {
         format!("${trimmed}$")
     };
-    let margin = if block { "(y: 2pt, x: 1pt)" } else { "(y: 1pt, x: 0pt)" };
+    let margin = if block {
+        "(y: 2pt, x: 1pt)"
+    } else {
+        "(y: 1pt, x: 0pt)"
+    };
     Ok(format!(
         "#set page(width: auto, height: auto, margin: {margin}, fill: none)\n\
          #set text(size: {BASE_TEXT_PT}pt, fill: rgb(\"{SENTINEL_HEX}\"))\n\

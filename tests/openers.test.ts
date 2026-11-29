@@ -14,8 +14,14 @@ describe("openerFor", () => {
     }
   });
 
+  test("a PDF opens in the built-in PDF viewer", () => {
+    for (const path of ["/v/paper.pdf", "C:\\v\\attachments\\manual.PDF"]) {
+      expect(openerFor(path)).toBe("pdf");
+    }
+  });
+
   test("a document or a recording goes to the system", () => {
-    for (const path of ["/v/paper.pdf", "/v/Talk.MP4", "/v/report.final.docx", "/v/song.flac"]) {
+    for (const path of ["/v/book.epub", "/v/Talk.MP4", "/v/report.final.docx", "/v/song.flac"]) {
       expect(openerFor(path)).toBe("system");
     }
   });

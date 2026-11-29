@@ -5,7 +5,7 @@ import ViewSwitcher, { readView } from "../src/components/Sidebar/ViewSwitcher";
 describe("sidebar views", () => {
   test("offers the four views and marks the one that is showing", () => {
     const html = renderToStaticMarkup(<ViewSwitcher view="outline" onChange={() => {}} />);
-    for (const label of ["Files", "Outline", "Tags", "Links"]) expect(html).toContain(`>${label}</button>`);
+    for (const label of ["Folders", "Outline", "Tags", "Links"]) expect(html).toContain(`>${label}</button>`);
     expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
     expect(html.split("<button").find((tab) => tab.includes('aria-selected="true"'))).toContain("Outline");
     // The highlight sits behind the second of the four.

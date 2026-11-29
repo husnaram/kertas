@@ -42,7 +42,12 @@ import { useRecentFiles } from "./hooks/useRecentFiles";
 import { PinStore, forgetPins, movePins, readPins, togglePin } from "./lib/pins";
 import { useOutline } from "./hooks/useOutline";
 import { hasEmbeds, refreshEmbeds, setVaultFiles } from "./lib/markdown/embedIndex";
-import { type PanelSide, isPanelSide, useResizableNotesList, useResizableSidebar } from "./hooks/useResizableSidebar";
+import {
+  type PanelSide,
+  isPanelSide,
+  useResizableNotesList,
+  useResizableSidebar,
+} from "./hooks/useResizableSidebar";
 import { useNotePreviews } from "./hooks/useNotePreviews";
 import { useTags } from "./hooks/useTags";
 import { type NavScope } from "./lib/noteScope";

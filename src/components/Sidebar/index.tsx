@@ -9,14 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  ChevronsDownUp,
-  FilePlus,
-  Folder,
-  FolderPlus,
-  Layers,
-  Pin,
-} from "lucide-react";
+import { ChevronsDownUp, FilePlus, Folder, FolderPlus, Layers, Pin } from "lucide-react";
 import { cn } from "cn";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { draggedPaths, endDrag } from "@/lib/dragSource";
@@ -26,14 +19,7 @@ import { folderOf, parentRow, rowAfter, visibleRows } from "@/lib/treeNavigation
 import { report } from "@/lib/notices";
 import { isMacPlatform, revealLabel } from "@/lib/platform";
 import { FileEntry } from "@/lib/types";
-import {
-  TreeSelection,
-  createTarget,
-  findEntry,
-  joinPath,
-  nameOf,
-  parentOf,
-} from "@/lib/fileTree";
+import { TreeSelection, createTarget, findEntry, joinPath, nameOf, parentOf } from "@/lib/fileTree";
 import { withNoteExtension } from "@/lib/entryName";
 import { movableInto, outermost, rowsBetween } from "@/lib/treeSelection";
 import { isWithin, samePath } from "@/lib/path";
@@ -778,9 +764,7 @@ function Sidebar({
           >
             <Layers size={13} className="shrink-0 text-[var(--nuza-accent)]" />
             <span className="truncate">All Notes</span>
-            <span className="ml-auto shrink-0 text-[10px] tabular-nums text-zinc-500">
-              {notes.length}
-            </span>
+            <span className="ml-auto shrink-0 text-[10px] tabular-nums text-zinc-500">{notes.length}</span>
           </button>
           <button
             type="button"

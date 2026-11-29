@@ -443,7 +443,11 @@ mod tests {
         #[test]
         fn notices_an_app_that_has_moved_and_updates_the_shim() {
             let home = tempfile::tempdir().unwrap();
-            install(home.path(), Path::new(r"C:\Program Files\Kertas\kertas.exe")).unwrap();
+            install(
+                home.path(),
+                Path::new(r"C:\Program Files\Kertas\kertas.exe"),
+            )
+            .unwrap();
 
             let moved = PathBuf::from(r"D:\Apps\Kertas\kertas.exe");
             assert_eq!(status(home.path(), &moved).state, "outdated");

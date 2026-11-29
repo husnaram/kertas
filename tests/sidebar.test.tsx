@@ -1,16 +1,26 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import Sidebar from "../src/components/Sidebar";
+import { buildTagIndex } from "../src/lib/tagIndex";
 
 function renderSidebar(rootPath: string | null, populated = false) {
   const noop = () => {};
-  const data = populated ? [{ name: "note.md", path: "/vault/note.md", isDirectory: false }] : [];
+  const data = populated
+    ? [
+        { name: "attachments", path: "/vault/attachments", isDirectory: true },
+        { name: "note.md", path: "/vault/note.md", isDirectory: false },
+      ]
+    : [];
   return renderToStaticMarkup(
     <Sidebar
       data={data}
-      searchTree={data}
-      notes={[]}
+      notes={populated ? ["/vault/note.md"] : []}
       rootPath={rootPath}
+      scope={{ kind: "all" }}
+      onScopeChange={noop}
+      view="files"
+      onViewChange={noop}
+      tags={buildTagIndex([])}
       vaults={[]}
       onOpenFolder={noop}
       onLoadFolder={async () => {}}
@@ -18,6 +28,7 @@ function renderSidebar(rootPath: string | null, populated = false) {
       onCreateFolder={noop}
       onRename={noop}
       onDuplicate={noop}
+      onCopy={noop}
       onDelete={noop}
       onMove={noop}
       onAttachFiles={noop}
@@ -31,28 +42,30 @@ function renderSidebar(rootPath: string | null, populated = false) {
   );
 }
 
-describe("sidebar folder actions", () => {
+describe("sidebar navigation rail", () => {
   test("offers Open Folder when no folder is open", () => {
     const html = renderSidebar(null);
     expect(html).toContain("Open Folder");
-    expect(html).not.toContain('title="New File"');
+    expect(html).not.toContain('title="New Note"');
   });
 
-  test("keeps the toolbar in an opened empty folder", () => {
+  test("keeps folder toolbar and library views in an opened empty folder", () => {
     const html = renderSidebar("/vault");
-    for (const title of ["New File", "New Folder", "Sort Order", "Collapse Folders"]) {
+    for (const title of ["New Note", "New Folder", "Collapse Folders"]) {
       expect(html).toContain(`title="${title}"`);
     }
-    // The search is a field that is always there, rather than a button.
-    expect(html).toContain('aria-label="Search files"');
+    expect(html).toContain("All Notes");
+    expect(html).toContain("Pinned");
     expect(html).not.toContain("Open Folder");
   });
 
-  test("keeps creation actions with or without the last file", () => {
-    for (const populated of [true, false]) {
-      const html = renderSidebar("/vault", populated);
-      expect(html).toContain('title="New File"');
-      expect(html).toContain('title="New Folder"');
-    }
+  test("shows directories (including attachments/) and leaves note rows to Column 2", () => {
+    const emptyHtml = renderSidebar("/vault", false);
+    expect(emptyHtml).toContain('title="New Note"');
+    expect(emptyHtml).toContain('title="New Folder"');
+
+    const populatedHtml = renderSidebar("/vault", true);
+    expect(populatedHtml).toContain("attachments");
+    expect(populatedHtml).not.toContain("note.md");
   });
 });

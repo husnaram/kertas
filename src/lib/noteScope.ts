@@ -6,10 +6,7 @@ import { samePath } from "./path";
 import { FileEntry } from "./types";
 
 export type NavScope =
-  | { kind: "all" }
-  | { kind: "pinned" }
-  | { kind: "folder"; path: string }
-  | { kind: "tag"; tag: string };
+  { kind: "all" } | { kind: "pinned" } | { kind: "folder"; path: string } | { kind: "tag"; tag: string };
 
 export type NoteListSort = "modified" | "created" | "title" | "name";
 
@@ -110,8 +107,7 @@ export function buildListItems(params: {
     if (normalizedQuery) {
       if (matchedContentPaths) {
         const nameHit =
-          title.toLowerCase().includes(normalizedQuery) ||
-          entry.name.toLowerCase().includes(normalizedQuery);
+          title.toLowerCase().includes(normalizedQuery) || entry.name.toLowerCase().includes(normalizedQuery);
         if (!nameHit && !matchedContentPaths.has(entry.path)) continue;
       } else {
         const hay = `${title}\n${entry.name}\n${snippet}\n${folderLabel}`.toLowerCase();

@@ -268,7 +268,10 @@ function FileTreeNode({ entry }: { entry: FileEntry }) {
                   : ""
             } ${isDraggedOver ? "bg-zinc-700/50 outline outline-1 outline-zinc-500" : ""} ${isBeingDragged ? "opacity-40" : ""}`}
           >
-            <span data-folder-chevron className="flex items-center justify-center rounded p-0.5 hover:bg-zinc-700/50">
+            <span
+              data-folder-chevron
+              className="flex items-center justify-center rounded p-0.5 hover:bg-zinc-700/50"
+            >
               <ChevronRight className="cm-tree-chevron h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform" />
             </span>
             <Folder className="cm-tree-folder h-4 w-4 shrink-0 text-[var(--nuza-accent)]" />

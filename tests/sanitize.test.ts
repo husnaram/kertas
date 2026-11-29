@@ -178,3 +178,23 @@ describe("renderHtml", () => {
     expect(rendersHtml("<b>kept</b>", "/vault")).toBe(true);
   });
 });
+
+describe("parseSafeSvg", () => {
+  test("strips dangerous SVG elements, events, and unsafe URLs while scoping defs IDs", async () => {
+    const { parseSafeSvg } = await import("../src/lib/markdown/sanitize");
+    const raw = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">
+      <defs><path id="g0" d="M0 0L1 1"/></defs>
+      <script>alert(1)</script>
+      <use href="#g0" onclick="alert(1)"/>
+      <a href="javascript:alert(2)"><rect fill="url(#g0)" width="10" height="10"/></a>
+    </svg>`;
+    const svg = parseSafeSvg(raw, "w1-");
+    expect(svg).not.toBeNull();
+    expect(svg?.querySelector("script")).toBeNull();
+    expect(svg?.querySelector("use")?.getAttribute("onclick")).toBeNull();
+    expect(svg?.querySelector("use")?.getAttribute("href")).toBe("#w1-g0");
+    expect(svg?.querySelector("a")?.getAttribute("href")).toBeNull();
+    expect(svg?.querySelector("defs path")?.getAttribute("id")).toBe("w1-g0");
+    expect(svg?.querySelector("rect")?.getAttribute("fill")).toBe("url(#w1-g0)");
+  });
+});

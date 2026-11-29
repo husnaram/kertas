@@ -1,11 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import {
   MAX_ATTACHMENT_BYTES,
+  MEDIA_FOLDER,
   attachmentProblem,
   formatSize,
   relativePath,
   writeMedia,
 } from "../src/lib/media";
+
+describe("MEDIA_FOLDER", () => {
+  test("files pasted and picked media into attachments/", () => {
+    expect(MEDIA_FOLDER).toBe("attachments");
+  });
+});
 
 describe("formatSize", () => {
   test("says megabytes the way a person would", () => {

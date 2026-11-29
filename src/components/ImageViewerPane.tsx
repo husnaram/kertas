@@ -123,9 +123,7 @@ function ImageViewerBody({
           )}
           <button
             type="button"
-            onClick={() =>
-              void revealItemInDir(path).catch((error) => report("Couldn't show file", error))
-            }
+            onClick={() => void revealItemInDir(path).catch((error) => report("Couldn't show file", error))}
             title={revealLabel()}
             className="cursor-pointer rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800/70 hover:text-zinc-100"
           >

@@ -243,7 +243,9 @@ pub(crate) async fn pick_and_attach_images(
             .set_title("Insert Image")
             .add_filter(
                 "Images",
-                &["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif"],
+                &[
+                    "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif",
+                ],
             )
             .pick_files(move |files| {
                 let paths = files

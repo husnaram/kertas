@@ -215,9 +215,7 @@ function NotesListPane({
 
     return [
       { label: "Open", onClick: () => onSelectFile(item.path) },
-      ...(opener !== "system"
-        ? [{ label: "Open to the Side", onClick: () => onOpenToSide(item.path) }]
-        : []),
+      ...(opener !== "system" ? [{ label: "Open to the Side", onClick: () => onOpenToSide(item.path) }] : []),
       ...(isNote
         ? [
             { label: "Open in New Window", onClick: () => onOpenInWindow(item.path) },
@@ -276,9 +274,7 @@ function NotesListPane({
       {
         label: revealLabel(),
         onClick: () =>
-          void revealItemInDir(item.path).catch((err) =>
-            report(`Couldn't show "${item.name}"`, err)
-          ),
+          void revealItemInDir(item.path).catch((err) => report(`Couldn't show "${item.name}"`, err)),
       },
       {
         label: "Delete",
@@ -605,11 +601,7 @@ function NotesListPane({
       )}
 
       <ConfirmDeleteModal
-        target={
-          deleteTarget
-            ? { name: deleteTarget.name, isDirectory: false, count: 1 }
-            : null
-        }
+        target={deleteTarget ? { name: deleteTarget.name, isDirectory: false, count: 1 } : null}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}
       />

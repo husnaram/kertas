@@ -115,13 +115,7 @@ export default function PdfViewerPane(props: PdfViewerPaneProps) {
   return <PdfViewerBody key={props.path} {...props} />;
 }
 
-function PdfViewerBody({
-  path,
-  rootPath,
-  activeNoteDir,
-  compact = false,
-  onOpenToSide,
-}: PdfViewerPaneProps) {
+function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenToSide }: PdfViewerPaneProps) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
