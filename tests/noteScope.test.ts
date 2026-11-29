@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildListItems, isAttachmentsFolder } from "../src/lib/noteScope";
+import { buildListItems, isAttachmentsFolder, isVaultAttachment } from "../src/lib/noteScope";
 import { FileEntry } from "../src/lib/types";
 
 const FILES: FileEntry[] = [
@@ -83,5 +83,65 @@ describe("noteScope", () => {
       reversed: false,
     });
     expect(items.map((item) => item.path)).toEqual(["/vault/work/beta.md"]);
+  });
+
+  test("Untagged scope keeps only markdown notes without tags", () => {
+    const items = buildListItems({
+      scope: { kind: "untagged" },
+      rootPath: "/vault",
+      files: FILES,
+      previews: PREVIEWS,
+      pinned: [],
+      taggedPaths: new Set(["/vault/work/beta.md"]),
+      query: "",
+      sort: "title",
+      reversed: false,
+    });
+    expect(items.map((item) => item.path)).toEqual(["/vault/alpha.md"]);
+  });
+
+  test("Attachments scope excludes .md and .pdf while keeping images and other files", () => {
+    expect(isVaultAttachment("diagram.png")).toBe(true);
+    expect(isVaultAttachment("archive.zip")).toBe(true);
+    expect(isVaultAttachment("alpha.md")).toBe(false);
+    expect(isVaultAttachment("manual.pdf")).toBe(false);
+
+    const files: FileEntry[] = [
+      ...FILES,
+      { name: "clip.zip", path: "/vault/files/clip.zip", isDirectory: false },
+    ];
+    const items = buildListItems({
+      scope: { kind: "attachments" },
+      rootPath: "/vault",
+      files,
+      previews: PREVIEWS,
+      pinned: [],
+      query: "",
+      sort: "name",
+      reversed: false,
+    });
+    expect(items.map((item) => item.name)).toEqual(["clip.zip", "diagram.png"]);
+    expect(items.every((item) => item.kind === "attachment")).toBe(true);
+  });
+
+  test("Trash scope shows trashed files and strips .trash/ from folder labels", () => {
+    const trashFiles: FileEntry[] = [
+      { name: "old.md", path: "/vault/.trash/work/old.md", isDirectory: false, modified: 200 },
+      { name: "shot.png", path: "/vault/.trash/shot.png", isDirectory: false, modified: 150 },
+    ];
+    const items = buildListItems({
+      scope: { kind: "trash" },
+      rootPath: "/vault",
+      files: FILES,
+      trashFiles,
+      previews: PREVIEWS,
+      pinned: [],
+      query: "",
+      sort: "name",
+      reversed: false,
+    });
+    expect(items.map((item) => item.name)).toEqual(["old.md", "shot.png"]);
+    expect(items[0].folderLabel).toBe("work");
+    expect(items[1].folderLabel).toBe("");
   });
 });

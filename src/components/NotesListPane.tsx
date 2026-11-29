@@ -1,5 +1,20 @@
 import { memo, Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { ArrowUpDown, Folder, Hash, ImagePlus, Layers, Pin, Plus, Regex, Search, X } from "lucide-react";
+import {
+  ArrowUpDown,
+  CircleSlash,
+  Folder,
+  Hash,
+  ImagePlus,
+  Layers,
+  Paperclip,
+  Pin,
+  Plus,
+  Regex,
+  RotateCcw,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import { cn } from "cn";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
@@ -40,6 +55,7 @@ interface NotesListPaneProps {
   scope: NavScope;
   rootPath: string | null;
   files: FileEntry[];
+  trashFiles?: FileEntry[];
   previews: ReadonlyMap<string, NotePreview>;
   pinned: readonly string[];
   tagsIndex: TagIndex;
@@ -57,6 +73,8 @@ interface NotesListPaneProps {
   onRename: (path: string, newName: string) => Promise<void> | void;
   onDuplicate: (path: string) => Promise<void> | void;
   onDelete: (path: string) => Promise<void> | void;
+  onRestore?: (path: string) => Promise<string | void> | void;
+  onEmptyTrash?: () => Promise<void> | void;
   width: number;
   side: PanelSide;
   isResizing: boolean;
@@ -82,6 +100,7 @@ function NotesListPane({
   scope,
   rootPath,
   files,
+  trashFiles = [],
   previews,
   pinned,
   tagsIndex,
@@ -99,6 +118,8 @@ function NotesListPane({
   onRename,
   onDuplicate,
   onDelete,
+  onRestore,
+  onEmptyTrash,
   width,
   side,
   isResizing,
@@ -114,7 +135,7 @@ function NotesListPane({
   const [sortMenu, setSortMenu] = useState<{ x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; item: ListEntryItem } | null>(null);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<ListEntryItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ListEntryItem | "empty-trash" | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -131,7 +152,9 @@ function NotesListPane({
   }));
 
   const sort: NoteListSort = SORT_OPTIONS.some((o) => o.id === storedSort) ? storedSort : "modified";
-  const inAttachments = scope.kind === "folder" && isAttachmentsFolder(scope.path, rootPath);
+  const inAttachments =
+    scope.kind === "attachments" || (scope.kind === "folder" && isAttachmentsFolder(scope.path, rootPath));
+  const inTrash = scope.kind === "trash";
 
   const { hits: contentHits, error: searchError } = useContentSearch(query, !!rootPath, regex);
 
@@ -149,6 +172,8 @@ function NotesListPane({
     return hitsByPath.size > 0 ? new Set(hitsByPath.keys()) : null;
   }, [query, regex, hitsByPath]);
 
+  const taggedPaths = useMemo(() => new Set(tagsIndex.byNote.keys()), [tagsIndex]);
+
   const tagPaths = useMemo(() => {
     if (scope.kind !== "tag") return undefined;
     const entry = tagsIndex.tags.find((t) => t.name === scope.tag);
@@ -161,20 +186,38 @@ function NotesListPane({
         scope,
         rootPath,
         files,
+        trashFiles,
         previews,
         pinned,
         tagPaths,
+        taggedPaths,
         query,
         matchedContentPaths,
         sort,
         reversed: sortReversed === true,
       }),
-    [scope, rootPath, files, previews, pinned, tagPaths, query, matchedContentPaths, sort, sortReversed]
+    [
+      scope,
+      rootPath,
+      files,
+      trashFiles,
+      previews,
+      pinned,
+      tagPaths,
+      taggedPaths,
+      query,
+      matchedContentPaths,
+      sort,
+      sortReversed,
+    ]
   );
 
   const scopeTitle = useMemo(() => {
     if (scope.kind === "all") return "All Notes";
     if (scope.kind === "pinned") return "Pinned";
+    if (scope.kind === "untagged") return "Untagged";
+    if (scope.kind === "attachments") return "Attachments";
+    if (scope.kind === "trash") return "Trash";
     if (scope.kind === "tag") return `#${scope.tag}`;
     if (rootPath && scope.path === rootPath) return fileNameOf(rootPath) || "Root";
     return fileNameOf(scope.path) || "Folder";
@@ -182,6 +225,11 @@ function NotesListPane({
 
   const scopeIcon = useMemo(() => {
     if (scope.kind === "pinned") return <Pin size={13} className="shrink-0 text-[var(--nuza-accent)]" />;
+    if (scope.kind === "untagged")
+      return <CircleSlash size={13} className="shrink-0 text-[var(--nuza-accent)]" />;
+    if (scope.kind === "attachments")
+      return <Paperclip size={13} className="shrink-0 text-[var(--nuza-accent)]" />;
+    if (scope.kind === "trash") return <Trash2 size={13} className="shrink-0 text-[var(--nuza-accent)]" />;
     if (scope.kind === "tag") return <Hash size={13} className="shrink-0 text-[var(--nuza-accent)]" />;
     if (scope.kind === "folder") return <Folder size={13} className="shrink-0 text-[var(--nuza-accent)]" />;
     return <Layers size={13} className="shrink-0 text-zinc-400" />;
@@ -200,6 +248,14 @@ function NotesListPane({
     if (!deleteTarget) return;
     const target = deleteTarget;
     setDeleteTarget(null);
+    if (target === "empty-trash") {
+      try {
+        await onEmptyTrash?.();
+      } catch (error) {
+        report("Couldn't empty Trash", error);
+      }
+      return;
+    }
     try {
       await onDelete(target.path);
     } catch (error) {
@@ -207,9 +263,28 @@ function NotesListPane({
     }
   }
 
+  async function restoreItem(item: ListEntryItem) {
+    try {
+      await onRestore?.(item.path);
+    } catch (error) {
+      report(`Couldn't restore "${item.name}"`, error);
+    }
+  }
+
   const contextItems = useMemo<ContextMenuItem[]>(() => {
     if (!contextMenu) return [];
     const { item } = contextMenu;
+    if (inTrash) {
+      return [
+        ...(onRestore ? [{ label: "Restore", onClick: () => void restoreItem(item) }] : []),
+        {
+          label: "Delete Permanently",
+          danger: true,
+          divided: !!onRestore,
+          onClick: () => setDeleteTarget(item),
+        },
+      ];
+    }
     const opener = openerFor(item.path);
     const isNote = NOTE_PATTERN.test(item.name);
 
@@ -359,20 +434,35 @@ function NotesListPane({
             >
               <ArrowUpDown size={14} />
             </button>
-            <button
-              type="button"
-              data-tauri-drag-region="false"
-              onClick={() => onCreateNote(scope.kind === "folder" && !inAttachments ? scope.path : undefined)}
-              title="New Note"
-              aria-label="New Note"
-              className="flex h-7 w-7 compact:h-6 compact:w-6 cursor-pointer items-center justify-center rounded-full shadow-2xs transition hover:brightness-110"
-              style={{
-                backgroundColor: "var(--nuza-accent)",
-                color: "var(--sn-accent-contrast)",
-              }}
-            >
-              <Plus size={15} strokeWidth={2.4} />
-            </button>
+            {inTrash && items.length > 0 && onEmptyTrash && (
+              <button
+                type="button"
+                data-tauri-drag-region="false"
+                onClick={() => setDeleteTarget("empty-trash")}
+                title="Empty Trash"
+                className="sn-btn-danger px-2 py-1 text-[11px]"
+              >
+                Empty
+              </button>
+            )}
+            {!inTrash && (
+              <button
+                type="button"
+                data-tauri-drag-region="false"
+                onClick={() =>
+                  onCreateNote(scope.kind === "folder" && !inAttachments ? scope.path : undefined)
+                }
+                title="New Note"
+                aria-label="New Note"
+                className="flex h-7 w-7 compact:h-6 compact:w-6 cursor-pointer items-center justify-center rounded-full shadow-2xs transition hover:brightness-110"
+                style={{
+                  backgroundColor: "var(--nuza-accent)",
+                  color: "var(--sn-accent-contrast)",
+                }}
+              >
+                <Plus size={15} strokeWidth={2.4} />
+              </button>
+            )}
           </div>
         )}
       </header>
@@ -463,11 +553,15 @@ function NotesListPane({
           <div className="px-4 py-8 text-center text-xs text-zinc-500">
             {query
               ? "No matching notes or files."
-              : inAttachments
-                ? "No files in attachments/ yet. Paste or drop images into any note, or click + Image."
-                : scope.kind === "pinned"
-                  ? "No pinned notes yet."
-                  : "No notes in this view yet."}
+              : inTrash
+                ? "Trash is empty."
+                : inAttachments
+                  ? "No attachments yet. Images, photos, and other files (excluding .md and .pdf) appear here."
+                  : scope.kind === "untagged"
+                    ? "All notes have at least one tag."
+                    : scope.kind === "pinned"
+                      ? "No pinned notes yet."
+                      : "No notes in this view yet."}
           </div>
         ) : (
           items.map((item) => {
@@ -542,7 +636,21 @@ function NotesListPane({
                       className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--nuza-accent)]"
                     />
                   )}
-                  {item.kind === "note" && !item.pinned && (
+                  {inTrash && onRestore && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void restoreItem(item);
+                      }}
+                      title="Restore"
+                      aria-label={`Restore ${item.name}`}
+                      className="sn-icon-btn shrink-0 p-1 opacity-0 transition-opacity group-hover:opacity-100"
+                    >
+                      <RotateCcw size={12} />
+                    </button>
+                  )}
+                  {!inTrash && item.kind === "note" && !item.pinned && (
                     <button
                       type="button"
                       onClick={(e) => {
@@ -620,7 +728,13 @@ function NotesListPane({
       )}
 
       <ConfirmDeleteModal
-        target={deleteTarget ? { name: deleteTarget.name, isDirectory: false, count: 1 } : null}
+        target={
+          deleteTarget === "empty-trash"
+            ? { name: "Trash", isDirectory: true, count: items.length }
+            : deleteTarget
+              ? { name: deleteTarget.name, isDirectory: false, count: 1 }
+              : null
+        }
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}
       />

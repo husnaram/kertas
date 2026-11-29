@@ -162,19 +162,176 @@ pub(crate) fn move_destination(
     Ok((old, new_path))
 }
 
+const TRASH_FOLDER: &str = ".trash";
+
+fn trash_root(vault: &Vault) -> Result<(PathBuf, PathBuf), String> {
+    let root = locked(&vault.root)
+        .clone()
+        .ok_or_else(|| "No folder is open".to_string())?;
+    let trash = root.join(TRASH_FOLDER);
+    Ok((root, trash))
+}
+
+fn rename_into_unused(from: &Path, target_dir: &Path, name: &str) -> Result<PathBuf, String> {
+    fs::create_dir_all(target_dir).map_err(|e| e.to_string())?;
+    let stem = Path::new(name)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let extension = Path::new(name)
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+
+    for n in 0..10_000 {
+        let candidate = match n {
+            0 => target_dir.join(name),
+            _ => target_dir.join(format!("{} {}{}", stem, n, extension)),
+        };
+        match rename_no_replace(from, &candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(error) if already_exists(&error) => continue,
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Err(format!("Could not find a free name for \"{}\"", name))
+}
+
+fn prune_empty_trash_parents(mut dir: Option<&Path>, trash: &Path) {
+    while let Some(current) = dir {
+        if current == trash || !current.starts_with(trash) {
+            break;
+        }
+        if fs::remove_dir(current).is_err() {
+            break;
+        }
+        dir = current.parent();
+    }
+}
+
+fn collect_trash_files(dir: &Path, out: &mut Vec<crate::tree::FileEntry>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if meta.is_dir() {
+            collect_trash_files(&path, out);
+        } else if meta.is_file() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            out.push(crate::tree::FileEntry {
+                name,
+                path: path.to_string_lossy().into_owned(),
+                is_directory: false,
+                children: None,
+                modified: crate::tree::epoch_millis(meta.modified()),
+                created: crate::tree::epoch_millis(meta.created()),
+                unavailable: false,
+            });
+        }
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn delete_entry(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
     off_thread(move || {
         let vault = vault_of(&window);
         let p = within_vault(&vault, Path::new(&path))?;
+        let (root, trash) = trash_root(&vault)?;
 
-        // To the Trash, not out of existence. `remove_dir_all` on a folder
-        // picked by mistake took the whole subtree with it and there is no
-        // undo anywhere in this app - the confirm dialog was the only thing
-        // between a misclick and work that is simply gone. The OS has an undo
-        // for exactly this, and it is the one people already know how to use.
-        trashing().delete(&p).map_err(|error| error.to_string())?;
-        note_changes(&window, &[&p]);
+        if p == trash {
+            return Err("Cannot delete the Trash folder itself".to_string());
+        }
+
+        if p.starts_with(&trash) {
+            // Already inside `.trash`: send permanently to OS Trash / Recycle Bin.
+            let parent = p.parent().map(Path::to_path_buf);
+            trashing().delete(&p).map_err(|error| error.to_string())?;
+            prune_empty_trash_parents(parent.as_deref(), &trash);
+            note_changes(&window, &[&p]);
+            return Ok(());
+        }
+
+        let rel = p
+            .strip_prefix(&root)
+            .map_err(|_| "Cannot move this item to Trash".to_string())?;
+        let dest_parent = trash.join(rel.parent().unwrap_or(Path::new("")));
+        let name = p
+            .file_name()
+            .ok_or_else(|| "Invalid path".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let dest = rename_into_unused(&p, &dest_parent, &name)?;
+        follow_move(&vault, &p, &dest);
+        note_changes(&window, &[&p, &dest]);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn list_trash(
+    window: tauri::WebviewWindow,
+) -> Result<Vec<crate::tree::FileEntry>, String> {
+    off_thread(move || {
+        let vault = vault_of(&window);
+        let (_, trash) = trash_root(&vault)?;
+        if !trash.is_dir() {
+            return Ok(Vec::new());
+        }
+        let mut items = Vec::new();
+        collect_trash_files(&trash, &mut items);
+        Ok(items)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn restore_entry(
+    window: tauri::WebviewWindow,
+    path: String,
+) -> Result<String, String> {
+    off_thread(move || {
+        let vault = vault_of(&window);
+        let p = within_vault(&vault, Path::new(&path))?;
+        let (root, trash) = trash_root(&vault)?;
+        if !p.starts_with(&trash) || p == trash {
+            return Err("Item is not in Trash".to_string());
+        }
+        let rel = p
+            .strip_prefix(&trash)
+            .map_err(|_| "Item is not in Trash".to_string())?;
+        let dest_parent = root.join(rel.parent().unwrap_or(Path::new("")));
+        let name = p
+            .file_name()
+            .ok_or_else(|| "Invalid path".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let old_parent = p.parent().map(Path::to_path_buf);
+        let dest = rename_into_unused(&p, &dest_parent, &name)?;
+        prune_empty_trash_parents(old_parent.as_deref(), &trash);
+        follow_move(&vault, &p, &dest);
+        note_changes(&window, &[&p, &dest]);
+        Ok(dest.to_string_lossy().into_owned())
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn empty_trash(window: tauri::WebviewWindow) -> Result<(), String> {
+    off_thread(move || {
+        let vault = vault_of(&window);
+        let (_, trash) = trash_root(&vault)?;
+        if !trash.exists() {
+            return Ok(());
+        }
+        trashing()
+            .delete(&trash)
+            .map_err(|error| error.to_string())?;
+        note_changes(&window, &[&trash]);
         Ok(())
     })
     .await

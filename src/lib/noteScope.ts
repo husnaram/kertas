@@ -6,7 +6,20 @@ import { samePath } from "./path";
 import { FileEntry } from "./types";
 
 export type NavScope =
-  { kind: "all" } | { kind: "pinned" } | { kind: "folder"; path: string } | { kind: "tag"; tag: string };
+  | { kind: "all" }
+  | { kind: "pinned" }
+  | { kind: "untagged" }
+  | { kind: "attachments" }
+  | { kind: "trash" }
+  | { kind: "folder"; path: string }
+  | { kind: "tag"; tag: string };
+
+const PDF_PATTERN = /\.pdf$/i;
+
+/** Files belonging to the Attachments view: images, photos, and any non-Markdown, non-PDF file. */
+export function isVaultAttachment(name: string) {
+  return !NOTE_PATTERN.test(name) && !PDF_PATTERN.test(name);
+}
 
 export type NoteListSort = "modified" | "created" | "title" | "name";
 
@@ -53,41 +66,55 @@ export function buildListItems(params: {
   scope: NavScope;
   rootPath: string | null;
   files: readonly FileEntry[];
+  trashFiles?: readonly FileEntry[];
   previews: ReadonlyMap<string, NotePreview>;
   pinned: readonly string[];
   tagPaths?: ReadonlySet<string>;
+  taggedPaths?: ReadonlySet<string>;
   query: string;
   matchedContentPaths?: ReadonlySet<string> | null;
   sort: NoteListSort;
   reversed: boolean;
 }): ListEntryItem[] {
-  const { scope, rootPath, files, previews, pinned, tagPaths, query, matchedContentPaths, sort, reversed } =
-    params;
+  const {
+    scope,
+    rootPath,
+    files,
+    trashFiles = [],
+    previews,
+    pinned,
+    tagPaths,
+    taggedPaths,
+    query,
+    matchedContentPaths,
+    sort,
+    reversed,
+  } = params;
   if (!rootPath) return [];
 
   const pinnedSet = new Set(pinned.map((p) => p.toLowerCase()));
   const normalizedQuery = query.trim().toLowerCase();
-  const attachmentsView = scope.kind === "folder" && isAttachmentsFolder(scope.path, rootPath);
+  const sourceFiles = scope.kind === "trash" ? trashFiles : files;
 
   const inScope = (entry: FileEntry) => {
     const isNote = NOTE_PATTERN.test(entry.name);
     if (scope.kind === "all") return isNote;
     if (scope.kind === "pinned") return isNote && pinnedSet.has(entry.path.toLowerCase());
+    if (scope.kind === "untagged") return isNote && !(taggedPaths?.has(entry.path) ?? false);
+    if (scope.kind === "attachments") return isVaultAttachment(entry.name);
+    if (scope.kind === "trash") return true;
     if (scope.kind === "tag") return isNote && (tagPaths?.has(entry.path) ?? false);
     // Folder scope lists direct items inside the selected folder (both notes and attachments).
     return samePath(parentOf(entry.path), scope.path);
   };
 
   const items: ListEntryItem[] = [];
-  for (const entry of files) {
+  for (const entry of sourceFiles) {
     if (entry.isDirectory || !inScope(entry)) continue;
 
     const isNote = NOTE_PATTERN.test(entry.name);
-    if (scope.kind !== "folder" && !isNote) continue;
-    // In regular folders skip cryptic non-viewable dotfiles/system junk unless attachments/ or viewer-capable
-    if (scope.kind === "folder" && !attachmentsView && !isNote && openerFor(entry.path) === "system") {
-      // Still allow system files in folders too? Let attachmentsView show everything,
-      // and non-attachments folders show notes + viewable images/PDFs + other files cleanly.
+    if (scope.kind !== "folder" && scope.kind !== "attachments" && scope.kind !== "trash" && !isNote) {
+      continue;
     }
 
     const preview = isNote ? previews.get(entry.path) : undefined;
@@ -102,7 +129,8 @@ export function buildListItems(params: {
 
     const parent = parentOf(entry.path);
     const relFolder = relativePath(rootPath, parent);
-    const folderLabel = relFolder === "." || relFolder === "" ? "" : relFolder;
+    const cleanedRel = scope.kind === "trash" ? relFolder.replace(/^\.trash(?:[/\\]|$)/, "") : relFolder;
+    const folderLabel = cleanedRel === "." || cleanedRel === "" ? "" : cleanedRel;
 
     if (normalizedQuery) {
       if (matchedContentPaths) {

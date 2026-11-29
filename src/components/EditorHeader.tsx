@@ -30,6 +30,14 @@ interface EditorHeaderProps {
   recentPaths?: readonly string[];
   /** Opens a note from the picker, in this window. */
   onOpenRecent?: (path: string) => void;
+  /** Path of the tab currently in inline rename mode. */
+  renamingPath?: string | null;
+  /** Starts inline rename on a tab. */
+  onStartRenameTab?: (path: string) => void;
+  /** Commits an inline tab rename. */
+  onRenameTab?: (path: string, newName: string) => Promise<void> | void;
+  /** Cancels inline tab rename. */
+  onCancelTabRename?: () => void;
 }
 
 /**
@@ -95,6 +103,10 @@ function EditorHeader({
   showTrafficLightPadding = true,
   recentPaths = [],
   onOpenRecent,
+  renamingPath = null,
+  onStartRenameTab,
+  onRenameTab,
+  onCancelTabRename,
 }: EditorHeaderProps) {
   // macOS traffic lights overlay the top-left corner of the window, so Column 3
   // only clears them when Columns 1 & 2 are collapsed, on the right, or in single-note mode.
@@ -125,6 +137,10 @@ function EditorHeader({
           onReorder={onReorderTabs}
           onMenu={onTabMenu}
           onTearOff={onTearOffTab}
+          renamingPath={renamingPath}
+          onStartRename={onStartRenameTab}
+          onRename={onRenameTab}
+          onCancelRename={onCancelTabRename}
         />
       )}
 

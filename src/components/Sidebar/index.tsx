@@ -9,7 +9,17 @@ import {
   useRef,
   useState,
 } from "react";
-import { ChevronsDownUp, FilePlus, Folder, FolderPlus, Layers, Pin, Settings } from "lucide-react";
+import {
+  ChevronsDownUp,
+  CircleSlash,
+  Folder,
+  FolderPlus,
+  Layers,
+  Paperclip,
+  Pin,
+  Settings,
+  Trash2,
+} from "lucide-react";
 import { cn } from "cn";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { draggedPaths, endDrag } from "@/lib/dragSource";
@@ -28,12 +38,7 @@ import FileTreeNode, { NewEntryRow } from "./FileTreeNode";
 import ContextMenu, { ContextMenuItem } from "./ContextMenu";
 import ConfirmDeleteModal from "./ConfirmDeleteModal";
 import VaultSwitcher from "./VaultSwitcher";
-import Backlinks from "./Backlinks";
 import Tags from "./Tags";
-import { useBacklinks } from "@/hooks/useBacklinks";
-import { EMPTY_OUTLINE, Outline as OutlineData } from "@/lib/markdown/headings";
-import Outline from "./Outline";
-import ViewSwitcher, { SidebarView } from "./ViewSwitcher";
 import type { PanelSide } from "@/hooks/useResizableSidebar";
 import { NavScope } from "@/lib/noteScope";
 import { TagIndex } from "@/lib/tagIndex";
@@ -75,9 +80,10 @@ interface SidebarProps {
   rootPath?: string | null;
   scope: NavScope;
   onScopeChange: (scope: NavScope) => void;
-  view: SidebarView;
-  onViewChange: (view: SidebarView) => void;
   tags: TagIndex;
+  untaggedCount?: number;
+  attachmentsCount?: number;
+  trashCount?: number;
   onFocusSearch?: () => void;
   onOpenFolder?: () => void;
   onFileSelect?: (path: string) => void;
@@ -110,10 +116,6 @@ interface SidebarProps {
   isResizing: boolean;
   /** The edge of the window the sidebar is docked against; its handle is on the other, against the note list. */
   side?: PanelSide;
-  /** The open note's headings, and which section the editor is showing. */
-  outline?: OutlineData;
-  /** Goes to the heading whose line starts at `from` in the open note. */
-  onJumpToHeading?: (from: number) => void;
   /** Whether hjkl should move around the tree as well as the arrow keys. */
   vimEnabled?: boolean;
   /** Hands the keyboard back to the editor, for Escape. */
@@ -130,9 +132,10 @@ function Sidebar({
   rootPath,
   scope,
   onScopeChange,
-  view,
-  onViewChange,
   tags,
+  untaggedCount = 0,
+  attachmentsCount = 0,
+  trashCount = 0,
   onFocusSearch,
   onOpenFolder,
   onFileSelect,
@@ -158,8 +161,6 @@ function Sidebar({
   onResizeReset,
   isResizing,
   side = "left",
-  outline = EMPTY_OUTLINE,
-  onJumpToHeading,
   vimEnabled = false,
   onReturnFocus,
   onOpenSettings,
@@ -187,7 +188,6 @@ function Sidebar({
   const headerTarget = rootPath ? createTarget(data, rootPath, selected) : null;
   const headerTargetName =
     headerTarget && rootPath && headerTarget !== rootPath ? nameOf(headerTarget) : null;
-  const backlinks = useBacklinks(currentFile, rootPath ?? null, notes, inVault);
   const shownPins = useMemo(() => {
     const here = new Set(notes);
     return pinned.filter((path) => here.has(path));
@@ -260,7 +260,6 @@ function Sidebar({
     focusTree: () => requestAnimationFrame(focusOpenRow),
     newNoteFolder: () => headerTarget,
     revealPath: (path: string) => {
-      onViewChange("files");
       const folder = parentOf(path) || rootPath || "";
       if (folder) {
         onScopeChange({ kind: "folder", path: folder });
@@ -674,7 +673,6 @@ function Sidebar({
       loadFolder: onLoadFolder,
       directoriesOnly: true,
       onSelectFolder: (folderPath) => {
-        onViewChange("files");
         onScopeChange({ kind: "folder", path: folderPath });
       },
     }),
@@ -689,7 +687,6 @@ function Sidebar({
       moveEntry,
       attachFiles,
       onLoadFolder,
-      onViewChange,
       onScopeChange,
     ]
   );
@@ -723,194 +720,170 @@ function Sidebar({
         >
           {folderLabel}
         </h2>
-
-        {hasFolder && (
-          <div className="ml-auto flex shrink-0 items-center gap-0.5">
-            <button
-              onClick={() => beginCreate("file")}
-              title={headerTargetName ? `New Note in ${headerTargetName}` : "New Note"}
-              className="sn-icon-btn p-1"
-            >
-              <FilePlus className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={() => beginCreate("folder")}
-              title={headerTargetName ? `New Folder in ${headerTargetName}` : "New Folder"}
-              className="sn-icon-btn p-1"
-            >
-              <FolderPlus className="h-3.5 w-3.5" />
-            </button>
-            {view === "files" && (
-              <button onClick={collapseAll} title="Collapse Folders" className="sn-icon-btn p-1">
-                <ChevronsDownUp className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        )}
       </div>
 
-      {hasFolder && (
-        <nav aria-label="Library views" className="shrink-0 space-y-0.5 px-2 pt-2.5">
-          <div className="px-2 pb-1 text-[11px] font-semibold tracking-wide text-zinc-500">Views</div>
-          <button
-            type="button"
-            onClick={() => onScopeChange({ kind: "all" })}
-            className={cn(
-              "flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors compact:py-1",
-              scope.kind === "all"
-                ? "bg-[var(--sn-nav-selected)] text-white shadow-2xs"
-                : "text-zinc-300 hover:bg-[var(--sn-nav-selected)]/60 hover:text-white"
-            )}
-          >
-            <Layers size={14} className="shrink-0 text-[var(--nuza-accent)]" />
-            <span className="truncate">All Notes</span>
-            <span className="ml-auto shrink-0 text-[11px] font-medium tabular-nums text-zinc-500">
-              {notes.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onScopeChange({ kind: "pinned" })}
-            className={cn(
-              "flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors compact:py-1",
-              scope.kind === "pinned"
-                ? "bg-[var(--sn-nav-selected)] text-white shadow-2xs"
-                : "text-zinc-300 hover:bg-[var(--sn-nav-selected)]/60 hover:text-white"
-            )}
-          >
-            <Pin size={14} className="shrink-0 text-[var(--nuza-accent)]" />
-            <span className="truncate">Pinned</span>
-            <span className="ml-auto shrink-0 text-[11px] font-medium tabular-nums text-zinc-500">
-              {shownPins.length}
-            </span>
-          </button>
-        </nav>
-      )}
-
-      {hasFolder && <ViewSwitcher view={view} onChange={onViewChange} />}
-
-      <div
-        ref={treeRef}
-        tabIndex={hasFolder ? 0 : -1}
-        role="tree"
-        onKeyDown={onTreeKeyDown}
-        onFocus={(e) => {
-          if (e.target === e.currentTarget) focusOpenRow();
-          else if (e.target instanceof HTMLElement) setSelected(rowSelection(e.target));
-        }}
-        onClick={(e) => {
-          const target = e.target as Element;
-          if (target.closest("input")) return;
-          const row = target.closest<HTMLElement>("[data-path]");
-          const path = row?.dataset.path;
-          if (path && (e.metaKey || e.ctrlKey)) {
-            const next = new Set(picked.size ? picked : pickAnchor.current ? [pickAnchor.current] : []);
-            if (next.has(path)) next.delete(path);
-            else next.add(path);
-            setPicked(next);
-            pickAnchor.current = path;
-            setSelected(rowSelection(row));
-            return;
-          }
-          if (path && e.shiftKey && treeRef.current) {
-            pickAnchor.current ??= path;
-            setPicked(new Set(rowsBetween(pathsOf(visibleRows(treeRef.current)), pickAnchor.current, path)));
-            setSelected(rowSelection(row));
-            return;
-          }
-          setPicked(NONE_PICKED);
-          pickAnchor.current = path ?? null;
-          setSelected(rowSelection(row));
-        }}
-        onContextMenu={(e) => {
-          if (!hasFolder) return;
-          e.preventDefault();
-          openContextMenu(e, null);
-        }}
-        onDragOver={(e) => {
-          if (!rootPath) return;
-          if (!draggedPaths().length && !e.dataTransfer.types.includes("Files")) return;
-          e.preventDefault();
-        }}
-        onDrop={(e) => {
-          if (!rootPath) return;
-          const files = Array.from(e.dataTransfer.files);
-          const dragging = draggedPaths();
-          if (!files.length && !dragging.length) return;
-
-          e.preventDefault();
-          endDrag();
-          if (files.length) attachFiles(rootPath, files);
-          else for (const path of movableInto(dragging, rootPath)) moveEntry(path, rootPath);
-        }}
-        className={cn(
-          "group/tree flex-1 flex-col overflow-y-auto px-2 py-2 outline-none compact:py-1.5",
-          view === "files" || !hasFolder ? "flex" : "hidden"
-        )}
-      >
-        {!hasFolder ? (
-          <div className="mt-2 flex flex-1 flex-col items-center justify-start gap-3 text-center">
-            {onOpenFolder && (
-              <button onClick={onOpenFolder} className="sn-btn-primary text-xs">
-                Open Folder
-              </button>
-            )}
-          </div>
-        ) : (
-          <TreeContext.Provider value={treeActions}>
-            <button
-              type="button"
-              onClick={() => onScopeChange({ kind: "folder", path: rootPath })}
-              className={cn(
-                "mb-1 flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-left text-[13px] transition-colors compact:py-0.5",
-                scope.kind === "folder" && samePath(scope.path, rootPath)
-                  ? "bg-[var(--sn-nav-selected)] font-medium text-white shadow-2xs"
-                  : "text-zinc-300 hover:bg-[var(--sn-nav-selected)]/60 hover:text-white"
-              )}
-            >
-              <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--nuza-accent)]" />
-              <span className="truncate">/ (Root Folder)</span>
+      {!hasFolder ? (
+        <div className="mt-4 flex flex-1 flex-col items-center justify-start gap-3 px-3 text-center">
+          {onOpenFolder && (
+            <button onClick={onOpenFolder} className="sn-btn-primary text-xs">
+              Open Folder
             </button>
-            <ul className="space-y-0.5">
-              {pendingCreate?.parentPath === rootPath && (
-                <NewEntryRow type={pendingCreate.type} onSubmit={submitCreate} onCancel={cancelCreate} />
-              )}
-              {directoryEntries.map((entry) => (
-                <FileTreeNode key={entry.path} entry={entry} />
-              ))}
-            </ul>
-          </TreeContext.Provider>
-        )}
-      </div>
-
-      {hasFolder && view !== "files" && (
-        <div className="animate-fade-in min-h-0 flex-1 overflow-y-auto px-2 py-2 compact:py-1.5">
-          {view === "outline" && (
-            <Outline
-              headings={outline.headings}
-              active={outline.active}
-              onJump={(from) => onJumpToHeading?.(from)}
-            />
           )}
-          {view === "tags" && (
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 py-2.5">
+          <nav aria-label="Library views" className="space-y-0.5">
+            <div className="px-2 pb-1 text-[11px] font-semibold tracking-wide text-zinc-500">Views</div>
+            {[
+              { id: "all" as const, label: "All Notes", icon: Layers, count: notes.length },
+              { id: "pinned" as const, label: "Pinned", icon: Pin, count: shownPins.length },
+              { id: "untagged" as const, label: "Untagged", icon: CircleSlash, count: untaggedCount },
+              { id: "attachments" as const, label: "Attachments", icon: Paperclip, count: attachmentsCount },
+              { id: "trash" as const, label: "Trash", icon: Trash2, count: trashCount },
+            ].map(({ id, label, icon: Icon, count }) => {
+              const active = scope.kind === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onScopeChange({ kind: id })}
+                  className={cn(
+                    "flex w-full cursor-pointer items-center gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors compact:py-1",
+                    active
+                      ? "bg-[var(--sn-nav-selected)] text-white shadow-2xs"
+                      : "text-zinc-300 hover:bg-[var(--sn-nav-selected)]/60 hover:text-white"
+                  )}
+                >
+                  <Icon size={14} className="shrink-0 text-[var(--nuza-accent)]" />
+                  <span className="truncate">{label}</span>
+                  <span className="ml-auto shrink-0 text-[11px] font-medium tabular-nums text-zinc-500">
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <section aria-label="Tags" className="border-t border-[var(--sn-border)] pt-3">
+            <div className="flex items-center justify-between px-2 pb-1">
+              <span className="text-[11px] font-semibold tracking-wide text-zinc-500">Tags</span>
+              <span className="text-[11px] font-medium tabular-nums text-zinc-500">{tags.tags.length}</span>
+            </div>
             <Tags
               index={tags}
               selectedTag={scope.kind === "tag" ? scope.tag : null}
               onSelectTag={(tag) => onScopeChange({ kind: "tag", tag })}
               onOpen={(path, line) => (onOpenAt ? onOpenAt(path, line, 0) : onFileSelect?.(path))}
             />
-          )}
-          {view === "links" &&
-            (inVault ? (
-              <Backlinks
-                links={backlinks}
-                onOpen={(path, line) => (onOpenAt ? onOpenAt(path, line, 0) : onFileSelect?.(path))}
-              />
-            ) : (
-              <p className="px-2 py-1 text-xs text-zinc-600">
-                Open a note in this vault to see what links to it.
-              </p>
-            ))}
+          </section>
+
+          <section aria-label="Folders" className="border-t border-[var(--sn-border)] pt-3">
+            <div className="flex items-center justify-between px-2 pb-1">
+              <span className="text-[11px] font-semibold tracking-wide text-zinc-500">Folders</span>
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => beginCreate("folder")}
+                  title={headerTargetName ? `New Folder in ${headerTargetName}` : "New Folder"}
+                  aria-label="New Folder"
+                  className="sn-icon-btn p-1"
+                >
+                  <FolderPlus className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={collapseAll}
+                  title="Collapse Folders"
+                  aria-label="Collapse Folders"
+                  className="sn-icon-btn p-1"
+                >
+                  <ChevronsDownUp className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={treeRef}
+              tabIndex={0}
+              role="tree"
+              onKeyDown={onTreeKeyDown}
+              onFocus={(e) => {
+                if (e.target === e.currentTarget) focusOpenRow();
+                else if (e.target instanceof HTMLElement) setSelected(rowSelection(e.target));
+              }}
+              onClick={(e) => {
+                const target = e.target as Element;
+                if (target.closest("input")) return;
+                const row = target.closest<HTMLElement>("[data-path]");
+                const path = row?.dataset.path;
+                if (path && (e.metaKey || e.ctrlKey)) {
+                  const next = new Set(picked.size ? picked : pickAnchor.current ? [pickAnchor.current] : []);
+                  if (next.has(path)) next.delete(path);
+                  else next.add(path);
+                  setPicked(next);
+                  pickAnchor.current = path;
+                  setSelected(rowSelection(row));
+                  return;
+                }
+                if (path && e.shiftKey && treeRef.current) {
+                  pickAnchor.current ??= path;
+                  setPicked(
+                    new Set(rowsBetween(pathsOf(visibleRows(treeRef.current)), pickAnchor.current, path))
+                  );
+                  setSelected(rowSelection(row));
+                  return;
+                }
+                setPicked(NONE_PICKED);
+                pickAnchor.current = path ?? null;
+                setSelected(rowSelection(row));
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                openContextMenu(e, null);
+              }}
+              onDragOver={(e) => {
+                if (!rootPath) return;
+                if (!draggedPaths().length && !e.dataTransfer.types.includes("Files")) return;
+                e.preventDefault();
+              }}
+              onDrop={(e) => {
+                if (!rootPath) return;
+                const files = Array.from(e.dataTransfer.files);
+                const dragging = draggedPaths();
+                if (!files.length && !dragging.length) return;
+
+                e.preventDefault();
+                endDrag();
+                if (files.length) attachFiles(rootPath, files);
+                else for (const path of movableInto(dragging, rootPath)) moveEntry(path, rootPath);
+              }}
+              className="group/tree flex flex-col outline-none"
+            >
+              <TreeContext.Provider value={treeActions}>
+                <button
+                  type="button"
+                  onClick={() => onScopeChange({ kind: "folder", path: rootPath })}
+                  className={cn(
+                    "mb-1 flex w-full cursor-pointer items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-left text-[13px] transition-colors compact:py-0.5",
+                    scope.kind === "folder" && samePath(scope.path, rootPath)
+                      ? "bg-[var(--sn-nav-selected)] font-medium text-white shadow-2xs"
+                      : "text-zinc-300 hover:bg-[var(--sn-nav-selected)]/60 hover:text-white"
+                  )}
+                >
+                  <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--nuza-accent)]" />
+                  <span className="truncate">/ (Root Folder)</span>
+                </button>
+                <ul className="space-y-0.5">
+                  {pendingCreate?.parentPath === rootPath && (
+                    <NewEntryRow type={pendingCreate.type} onSubmit={submitCreate} onCancel={cancelCreate} />
+                  )}
+                  {directoryEntries.map((entry) => (
+                    <FileTreeNode key={entry.path} entry={entry} />
+                  ))}
+                </ul>
+              </TreeContext.Provider>
+            </div>
+          </section>
         </div>
       )}
 

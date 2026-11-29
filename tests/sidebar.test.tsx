@@ -18,9 +18,10 @@ function renderSidebar(rootPath: string | null, populated = false) {
       rootPath={rootPath}
       scope={{ kind: "all" }}
       onScopeChange={noop}
-      view="files"
-      onViewChange={noop}
       tags={buildTagIndex([])}
+      untaggedCount={populated ? 1 : 0}
+      attachmentsCount={2}
+      trashCount={3}
       vaults={[]}
       onOpenFolder={noop}
       onLoadFolder={async () => {}}
@@ -44,27 +45,26 @@ function renderSidebar(rootPath: string | null, populated = false) {
 }
 
 describe("sidebar navigation rail", () => {
-  test("offers Open Folder when no folder is open", () => {
+  test("offers Open Folder when no folder is open and omits header New Note/New Folder icons", () => {
     const html = renderSidebar(null);
     expect(html).toContain("Open Folder");
     expect(html).not.toContain('title="New Note"');
+    expect(html).not.toContain('title="New Folder"');
   });
 
-  test("keeps folder toolbar and library views in an opened empty folder", () => {
+  test("renders Standard Notes views, Tags section, and separated Folders section with New Folder icon", () => {
     const html = renderSidebar("/vault");
-    for (const title of ["New Note", "New Folder", "Collapse Folders"]) {
+    expect(html).not.toContain('title="New Note"');
+    for (const title of ["New Folder", "Collapse Folders"]) {
       expect(html).toContain(`title="${title}"`);
     }
-    expect(html).toContain("All Notes");
-    expect(html).toContain("Pinned");
+    for (const label of ["All Notes", "Pinned", "Untagged", "Attachments", "Trash", "Tags", "Folders"]) {
+      expect(html).toContain(label);
+    }
     expect(html).not.toContain("Open Folder");
   });
 
-  test("shows directories (including attachments/) and leaves note rows to Column 2", () => {
-    const emptyHtml = renderSidebar("/vault", false);
-    expect(emptyHtml).toContain('title="New Note"');
-    expect(emptyHtml).toContain('title="New Folder"');
-
+  test("shows directories in Folders section and preserves Settings trigger", () => {
     const populatedHtml = renderSidebar("/vault", true);
     expect(populatedHtml).toContain("attachments");
     expect(populatedHtml).not.toContain("note.md");

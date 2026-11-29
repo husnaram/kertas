@@ -8,8 +8,6 @@ import StatusBar from "./components/StatusBar";
 import WritingStats from "./components/WritingStats";
 import Sidebar, { SidebarHandle } from "./components/Sidebar";
 import NotesListPane, { type NotesListHandle } from "./components/NotesListPane";
-import type { SidebarView } from "./components/Sidebar/ViewSwitcher";
-import { readView } from "./components/Sidebar/ViewSwitcher";
 import ImageViewerPane from "./components/ImageViewerPane";
 import PdfViewerPane from "./components/PdfViewerPane";
 import SettingsModal from "./components/SettingsModal";
@@ -50,7 +48,7 @@ import {
 } from "./hooks/useResizableSidebar";
 import { useNotePreviews } from "./hooks/useNotePreviews";
 import { useTags } from "./hooks/useTags";
-import { type NavScope } from "./lib/noteScope";
+import { isVaultAttachment, type NavScope } from "./lib/noteScope";
 import { NOTE_PATTERN } from "./lib/fileIndex";
 import { openerFor } from "./lib/openers";
 import { joinPath } from "./lib/fileTree";
@@ -115,8 +113,7 @@ function App() {
   const [mode, setMode] = useState<string>("normal");
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
   const [scope, setScope] = useState<NavScope>({ kind: "all" });
-  const [storedSidebarView, setStoredSidebarView] = usePersistedState<SidebarView>("sidebarView", "files");
-  const sidebarView = readView(storedSidebarView);
+  const [renamingTabPath, setRenamingTabPath] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isQuickOpenOpen, setIsQuickOpenOpen] = useState(false);
   const [isQuickSettingsOpen, setIsQuickSettingsOpen] = useState(false);
@@ -335,6 +332,9 @@ function App() {
     moveEntry,
     deleteEntry,
     attachFiles,
+    trashFiles,
+    restoreEntry,
+    emptyTrash,
   } = useFileOperations({
     preferences: editorPreferences,
     autoSave,
@@ -366,11 +366,14 @@ function App() {
   const currentOpener = openerFor(currentFile);
   const isEditorMain = hasActiveFile && currentOpener !== "image" && currentOpener !== "pdf";
 
-  const tagsIndex = useTags(
-    currentFile,
-    rootPath ?? null,
-    fileIndex.notes,
-    !!rootPath && (sidebarView === "tags" || scope.kind === "tag")
+  const tagsIndex = useTags(currentFile, rootPath ?? null, fileIndex.notes, !!rootPath);
+  const untaggedCount = useMemo(
+    () => fileIndex.notes.filter((path) => !tagsIndex.byNote.has(path)).length,
+    [fileIndex.notes, tagsIndex]
+  );
+  const attachmentsCount = useMemo(
+    () => fileIndex.files.filter((entry) => !entry.isDirectory && isVaultAttachment(entry.name)).length,
+    [fileIndex.files]
   );
   const notePreviews = useNotePreviews(rootPath ?? null, fileIndex.notes, currentFile, dirtyPaths.size);
 
@@ -496,6 +499,46 @@ function App() {
   // Stable identities, so the memoised chrome around the editor is not
   // re-rendered by a handler that was rebuilt for no reason.
   const returnFocusToEditor = useCallback(() => editorView?.focus(), [editorView]);
+
+  useEffect(() => {
+    if (renamingTabPath && !openPaths.includes(renamingTabPath)) {
+      setRenamingTabPath(null);
+    }
+  }, [openPaths, renamingTabPath]);
+
+  const handleCreateNote = useCallback(
+    async (folder?: string | null) => {
+      const created = await createNote(folder);
+      if (created && created !== UNTITLED_FILE) {
+        setRenamingTabPath(created);
+      }
+    },
+    [createNote]
+  );
+
+  const startTabRename = useCallback(
+    (path: string) => {
+      if (!rootPath || !isWithin(path, rootPath)) return;
+      setRenamingTabPath(path);
+    },
+    [rootPath]
+  );
+
+  const handleRenameTab = useCallback(
+    async (path: string, newName: string) => {
+      setRenamingTabPath(null);
+      if (rootPath && isWithin(path, rootPath)) {
+        await renameEntry(path, newName);
+      }
+      requestAnimationFrame(() => editorView?.focus());
+    },
+    [rootPath, renameEntry, editorView]
+  );
+
+  const handleCancelTabRename = useCallback(() => {
+    setRenamingTabPath(null);
+    requestAnimationFrame(() => editorView?.focus());
+  }, [editorView]);
 
   /**
    * Where the editor's own menu is open, if it is. It stands in for the
@@ -665,6 +708,7 @@ function App() {
               ...(NOTE_PATTERN.test(path)
                 ? [{ label: "Move to New Window", onClick: () => void openInNewWindow(path, true) }]
                 : []),
+              { label: "Rename", onClick: () => startTabRename(path) },
               {
                 label: "Reveal in Sidebar",
                 onClick: () => {
@@ -684,7 +728,7 @@ function App() {
           : []),
       ];
     },
-    [rootPath, openPaths, currentFile, closeFile, closeFiles, openToSide, openInNewWindow]
+    [rootPath, openPaths, currentFile, closeFile, closeFiles, openToSide, openInNewWindow, startTabRename]
   );
 
   const editorMenuItems = useCallback(
@@ -951,7 +995,7 @@ function App() {
       "reopen-closed-tab": () => void reopenClosedTab(),
       "go-back": () => void retrace("back"),
       "go-forward": () => void retrace("forward"),
-      "new-note": () => void createNote(sidebarRef.current?.newNoteFolder()),
+      "new-note": () => void handleCreateNote(sidebarRef.current?.newNoteFolder()),
       "reset-font-size": () => setEditorFontSize(DEFAULT_EDITOR_FONT_SIZE),
       "toggle-inline-code": () => format(toggleInlineCode),
       "toggle-strikethrough": () => format(toggleStrikethrough),
@@ -986,7 +1030,7 @@ function App() {
       format,
       printNote,
       moveByHeading,
-      createNote,
+      handleCreateNote,
       retrace,
       zen,
       isQuickSettingsOpen,
@@ -1129,9 +1173,10 @@ function App() {
                 rootPath={rootPath}
                 scope={scope}
                 onScopeChange={setScope}
-                view={sidebarView}
-                onViewChange={setStoredSidebarView}
                 tags={tagsIndex}
+                untaggedCount={untaggedCount}
+                attachmentsCount={attachmentsCount}
+                trashCount={trashFiles.length}
                 onFocusSearch={() => requestAnimationFrame(() => notesListRef.current?.focusSearch())}
                 onOpenFolder={openFolder}
                 onFileSelect={selectFile}
@@ -1157,8 +1202,6 @@ function App() {
                 onResizeReset={resetWidth}
                 isResizing={isResizing}
                 side={sidebarSide}
-                outline={outline}
-                onJumpToHeading={onJumpToHeading}
                 vimEnabled={vimEnabled}
                 onReturnFocus={returnFocusToEditor}
                 onOpenSettings={openSettings}
@@ -1170,6 +1213,7 @@ function App() {
               scope={scope}
               rootPath={rootPath}
               files={fileIndex.files}
+              trashFiles={trashFiles}
               previews={notePreviews}
               pinned={vaultPins}
               tagsIndex={tagsIndex}
@@ -1180,13 +1224,15 @@ function App() {
               onOpenToSide={(path) => void openToSide(path)}
               onOpenInWindow={(path) => void openInNewWindow(path)}
               onTogglePin={togglePinned}
-              onCreateNote={(dir) => void createNote(dir)}
+              onCreateNote={(dir) => void handleCreateNote(dir)}
               onAttachImages={() => void insertImagesFromPicker()}
               onAttachFiles={attachFiles}
               onInsertAttachment={isEditorMain ? (path) => insertAttachmentIntoView(path) : undefined}
               onRename={renameEntry}
               onDuplicate={duplicateEntry}
               onDelete={deleteEntry}
+              onRestore={restoreEntry}
+              onEmptyTrash={emptyTrash}
               width={notesListWidth}
               side={sidebarSide}
               isResizing={isResizingNotes}
@@ -1219,6 +1265,10 @@ function App() {
                 showTrafficLightPadding={!isSidebarOpen || singleNote || sidebarSide === "right"}
                 recentPaths={recentFiles}
                 onOpenRecent={openNoteHere}
+                renamingPath={renamingTabPath}
+                onStartRenameTab={startTabRename}
+                onRenameTab={handleRenameTab}
+                onCancelTabRename={handleCancelTabRename}
               />
             </div>
           </div>
@@ -1275,7 +1325,7 @@ function App() {
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     <button
                       type="button"
-                      onClick={() => void createNote(sidebarRef.current?.newNoteFolder())}
+                      onClick={() => void handleCreateNote(sidebarRef.current?.newNoteFolder())}
                       className="sn-btn-primary"
                     >
                       New Note

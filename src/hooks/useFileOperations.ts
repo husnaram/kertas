@@ -146,6 +146,7 @@ export function useFileOperations({
   /** The note in the split beside the main pane, if there is one. It has no tab. */
   const [sideFile, setSideFile] = useState<string | null>(null);
   const [folderData, setFolderData] = useState<FileEntry[]>([]);
+  const [trashFiles, setTrashFiles] = useState<FileEntry[]>([]);
   const [rootPath, setRootPath] = useState<string | null>(null);
   /**
    * Notes that have changed on disk while there were unsaved edits in them
@@ -1520,13 +1521,62 @@ export function useFileOperations({
     [selectFile, editorView]
   );
 
+  const refreshTrash = useCallback(async () => {
+    const root = rootPathRef.current;
+    if (!root) {
+      setTrashFiles([]);
+      return;
+    }
+    try {
+      const items = await invoke<FileEntry[]>("list_trash");
+      if (root === rootPathRef.current) setTrashFiles(items);
+    } catch {
+      // Ignore transient errors while switching vaults.
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshTrash();
+  }, [rootPath, refreshTrash]);
+
+  const restoreEntry = useCallback(
+    async (path: string) => {
+      const restored = await invoke<string>("restore_entry", { path });
+      forgetDocuments((open) => open === path);
+      setOpenPaths((paths) => paths.filter((p) => p !== path));
+      recentRef.current = recentRef.current.filter((p) => p !== path);
+      if (currentFileRef.current === path) setCurrentFile("");
+      await Promise.all([refreshTree(), refreshTrash()]);
+      return restored;
+    },
+    [forgetDocuments, refreshTree, refreshTrash]
+  );
+
+  const emptyTrash = useCallback(async () => {
+    await invoke("empty_trash");
+    const root = rootPathRef.current;
+    if (root) {
+      const trashPrefix = joinPath(root, ".trash");
+      forgetDocuments((open) => isWithin(open, trashPrefix));
+      const remaining = openPathsRef.current.filter((p) => !isWithin(p, trashPrefix));
+      setOpenPaths(remaining);
+      recentRef.current = recentRef.current.filter((p) => !isWithin(p, trashPrefix));
+      if (isWithin(currentFileRef.current, trashPrefix)) {
+        if (remaining.length > 0) void selectFile(remaining[0]);
+        else clearOpenNote();
+      }
+    }
+    setTrashFiles([]);
+  }, [forgetDocuments, selectFile, clearOpenNote]);
+
   /**
    * Makes a new untitled note inside the active folder (immediately backed by a
    * real `.md` file on disk so edits auto-save cleanly), or opens the scratch
-   * pad when no folder is open yet.
+   * pad when no folder is open yet. Returns the created file path when backed
+   * by a vault folder so the caller can focus inline tab renaming.
    */
   const createNote = useCallback(
-    async (folder?: string | null) => {
+    async (folder?: string | null): Promise<string | null> => {
       const root = rootPathRef.current;
       if (!root) {
         leavePlace();
@@ -1535,7 +1585,7 @@ export function useFileOperations({
         setOpenPaths((paths) => (paths.includes(UNTITLED_FILE) ? paths : [...paths, UNTITLED_FILE]));
         setCurrentFile(UNTITLED_FILE);
         recentRef.current = [UNTITLED_FILE, ...recentRef.current.filter((p) => p !== UNTITLED_FILE)];
-        return;
+        return null;
       }
 
       // The folder selected in the sidebar, when there is one - a folder just
@@ -1565,15 +1615,17 @@ export function useFileOperations({
         await invoke("create_file", { parentPath: parent, name });
       } catch (error) {
         report(`Couldn't create "${name}"`, error);
-        return;
+        return null;
       }
 
       leavePlace();
       setFolderData((tree) => addEntry(tree, root, { name, path, isDirectory: false }));
-      openDocument(path, TITLE_PROMPT, TITLE_PROMPT.length);
+      // Open quietly so focus stays free for inline tab renaming.
+      openDocument(path, TITLE_PROMPT, TITLE_PROMPT.length, true);
       setOpenPaths((paths) => (paths.includes(path) ? paths : [...paths, path]));
       setCurrentFile(path);
       recentRef.current = [path, ...recentRef.current.filter((p) => p !== path)];
+      return path;
     },
     [openDocument, leavePlace]
   );
@@ -1803,6 +1855,8 @@ export function useFileOperations({
       closedRef.current = closedRef.current.filter((tab) => !isWithin(tab.path, path));
       trail.current = forgetPlaces(trail.current, (place) => isWithin(place, path));
 
+      void refreshTrash();
+
       if (remaining.length === 0) {
         clearOpenNote();
         return;
@@ -1817,7 +1871,7 @@ export function useFileOperations({
       // autosaved the blank over the real file.
       if (isWithin(currentFileRef.current, path)) void selectFile(remaining[0]);
     },
-    [forgetDocuments, clearOpenNote, selectFile]
+    [forgetDocuments, clearOpenNote, selectFile, refreshTrash]
   );
 
   return {
@@ -1838,6 +1892,9 @@ export function useFileOperations({
     missing,
     discardMissing,
     folderData,
+    trashFiles,
+    restoreEntry,
+    emptyTrash,
     fileIndex,
     loadFolder,
     rootPath,

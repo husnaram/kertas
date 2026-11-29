@@ -12,6 +12,9 @@ import {
   windowFrame,
 } from "@/lib/tabDrag";
 import { X } from "lucide-react";
+import { nameProblem, withNoteExtension } from "@/lib/entryName";
+import { NOTE_PATTERN } from "@/lib/fileIndex";
+import { report } from "@/lib/notices";
 
 /** Width of the fade at each end of the strip when there's more to scroll to. */
 const FADE_WIDTH = 28;
@@ -33,6 +36,11 @@ interface TabBarProps {
    * of its own, at `frame`.
    */
   onTearOff?: (path: string, frame: { x: number; y: number; width: number; height: number }) => void;
+  /** Tab currently being renamed inline (e.g. right after creating a new note). */
+  renamingPath?: string | null;
+  onStartRename?: (path: string) => void;
+  onRename?: (path: string, newName: string) => Promise<void> | void;
+  onCancelRename?: () => void;
 }
 
 function fileName(path: string) {
@@ -63,9 +71,16 @@ function TabBar({
   onReorder,
   onMenu,
   onTearOff,
+  renamingPath = null,
+  onStartRename,
+  onRename,
+  onCancelRename,
 }: TabBarProps) {
   const labels = useMemo(() => tabLabels(paths), [paths]);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const [draftName, setDraftName] = useState("");
+  const renameDoneRef = useRef(false);
   const [fade, setFade] = useState({ start: false, end: false });
   // The app's own record of the drag, rather than a copy of it here: a drag
   // that never heard its `dragend` is ended there, and the strip follows.
@@ -110,6 +125,49 @@ function TabBar({
       behavior: prefersReducedMotion() ? "auto" : "smooth",
     });
   }, [activePath]);
+
+  useEffect(() => {
+    if (!renamingPath) return;
+    renameDoneRef.current = false;
+    const raw = fileName(renamingPath);
+    setDraftName(NOTE_PATTERN.test(raw) ? raw.replace(NOTE_PATTERN, "") : raw);
+    const frame = requestAnimationFrame(() => {
+      renameInputRef.current?.scrollIntoView({ inline: "nearest", block: "nearest" });
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [renamingPath]);
+
+  async function commitRename(path: string, revertOnInvalid = false) {
+    if (renameDoneRef.current) return;
+    const trimmed = draftName.trim();
+    const raw = fileName(path);
+    const nextName = NOTE_PATTERN.test(raw) ? withNoteExtension(trimmed) : trimmed;
+
+    if (!trimmed || nextName === raw) {
+      renameDoneRef.current = true;
+      onCancelRename?.();
+      return;
+    }
+    const problem = nameProblem(nextName);
+    if (problem) {
+      if (revertOnInvalid) {
+        renameDoneRef.current = true;
+        onCancelRename?.();
+      } else {
+        report(`Couldn't rename "${raw}"`, problem);
+      }
+      return;
+    }
+    renameDoneRef.current = true;
+    try {
+      await onRename?.(path, nextName);
+    } catch (error) {
+      report(`Couldn't rename "${raw}"`, error);
+    }
+    onCancelRename?.();
+  }
 
   if (paths.length === 0) return null;
 
@@ -159,6 +217,7 @@ function TabBar({
         const isActive = path === activePath;
         const isDirty = dirtyPaths.has(path);
         const isMissing = missingPaths.has(path);
+        const isRenaming = renamingPath === path;
         // The marker sits on the left edge of the tab it would land before,
         // or the right edge of the last tab for the end of the strip.
         const markerBefore = dragged !== null && dropBefore === index;
@@ -172,7 +231,7 @@ function TabBar({
             tabIndex={isActive ? 0 : -1}
             data-active={isActive}
             title={isMissing ? `${path}\nNo longer on disk` : path}
-            draggable
+            draggable={!isRenaming}
             onDragStart={(event) => {
               event.dataTransfer.setData(TAB_DRAG_TYPE, path);
               event.dataTransfer.effectAllowed = "move";
@@ -212,7 +271,10 @@ function TabBar({
               onReorder(moving, dropBefore);
               endDrag();
             }}
-            onClick={() => onSelect(path)}
+            onClick={() => {
+              if (!isRenaming) onSelect(path);
+            }}
+            onDoubleClick={() => onStartRename?.(path)}
             onContextMenu={(event) => {
               if (!onMenu) return;
               event.preventDefault();
@@ -248,15 +310,41 @@ function TabBar({
               <span className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[var(--nuza-accent)]" />
             )}
 
-            <span className={`max-w-[140px] truncate ${isMissing ? "line-through opacity-70" : ""}`}>
-              {labels.get(path)?.name ?? fileName(path)}
-            </span>
-            {/* Only where two open notes share a name: the folder that tells
-                this one from the other. */}
-            {labels.get(path)?.hint && (
-              <span className="max-w-[90px] shrink-0 truncate text-[10px] opacity-50">
-                {labels.get(path)?.hint}
-              </span>
+            {isRenaming ? (
+              <input
+                ref={renameInputRef}
+                value={draftName}
+                aria-label="Rename note tab"
+                onClick={(event) => event.stopPropagation()}
+                onMouseDown={(event) => event.stopPropagation()}
+                onChange={(event) => setDraftName(event.target.value)}
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void commitRename(path, false);
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    renameDoneRef.current = true;
+                    onCancelRename?.();
+                  }
+                }}
+                onBlur={() => void commitRename(path, true)}
+                className="sn-input h-5 w-[132px] px-1.5 text-xs"
+              />
+            ) : (
+              <>
+                <span className={`max-w-[140px] truncate ${isMissing ? "line-through opacity-70" : ""}`}>
+                  {labels.get(path)?.name ?? fileName(path)}
+                </span>
+                {/* Only where two open notes share a name: the folder that tells
+                    this one from the other. */}
+                {labels.get(path)?.hint && (
+                  <span className="max-w-[90px] shrink-0 truncate text-[10px] opacity-50">
+                    {labels.get(path)?.hint}
+                  </span>
+                )}
+              </>
             )}
 
             {/* The dot marks unsaved edits and gives way to the close button on hover,
