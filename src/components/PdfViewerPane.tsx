@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronLeft, ChevronRight, Columns2, Copy, ExternalLink, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Columns2,
+  Copy,
+  ExternalLink,
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { encodeLinkTarget, fileNameOf, relativePath } from "@/lib/media";
 import { copyText } from "@/lib/clipboard";
@@ -14,8 +23,9 @@ interface PdfViewerPaneProps {
   onOpenToSide?: (path: string) => void;
 }
 
-const MIN_SCALE = 0.5;
+const MIN_SCALE = 0.4;
 const MAX_SCALE = 3;
+const MAX_FIT_SCALE = 2;
 
 let pdfRuntimePromise: Promise<typeof import("pdfjs-dist")> | null = null;
 
@@ -36,11 +46,13 @@ function PdfPageCanvas({
   doc,
   pageNumber,
   scale,
+  fitToWidth,
   onVisible,
 }: {
   doc: PDFDocumentProxy;
   pageNumber: number;
   scale: number;
+  fitToWidth: boolean;
   onVisible: (pageNumber: number) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -81,7 +93,9 @@ function PdfPageCanvas({
         canvas.width = Math.floor(viewport.width * dpr);
         canvas.height = Math.floor(viewport.height * dpr);
         canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        canvas.style.maxWidth = fitToWidth ? "100%" : "none";
+        canvas.style.height = "auto";
+        canvas.style.aspectRatio = `${viewport.width} / ${viewport.height}`;
 
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
@@ -97,10 +111,10 @@ function PdfPageCanvas({
       cancelled = true;
       renderTask?.cancel();
     };
-  }, [doc, pageNumber, scale, shouldRender]);
+  }, [doc, pageNumber, scale, fitToWidth, shouldRender]);
 
   return (
-    <div ref={hostRef} data-pdf-page={pageNumber} className="flex justify-center">
+    <div ref={hostRef} data-pdf-page={pageNumber} className="flex w-full justify-center">
       <canvas ref={canvasRef} className="rounded bg-white shadow-md" />
     </div>
   );
@@ -119,10 +133,39 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
-  const [scale, setScale] = useState(1.15);
+  const [zoom, setZoom] = useState<number | "fit">("fit");
+  const [pageNaturalWidth, setPageNaturalWidth] = useState(0);
+  const [availableWidth, setAvailableWidth] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller || typeof ResizeObserver === "undefined") return;
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const measure = () => {
+      const style = getComputedStyle(scroller);
+      const horizontalPad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const inner = Math.max(
+        200,
+        Math.floor(scroller.clientWidth - (Number.isFinite(horizontalPad) ? horizontalPad : 0))
+      );
+      setAvailableWidth((prev) => (prev === inner ? prev : inner));
+    };
+
+    measure();
+    const observer = new ResizeObserver(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(measure, 90);
+    });
+    observer.observe(scroller);
+    return () => {
+      observer.disconnect();
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -143,6 +186,12 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
           return;
         }
         loadedDoc = pdf;
+        const firstPage = await pdf.getPage(1);
+        if (!active) {
+          void pdf.destroy();
+          return;
+        }
+        setPageNaturalWidth(firstPage.getViewport({ scale: 1 }).width);
         setDoc(pdf);
         setNumPages(pdf.numPages);
         setLoading(false);
@@ -160,6 +209,14 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
   }, [path]);
 
   const name = fileNameOf(path);
+  const fitScale =
+    availableWidth > 0 && pageNaturalWidth > 0
+      ? Math.min(
+          MAX_FIT_SCALE,
+          Math.max(MIN_SCALE, Math.round((availableWidth / pageNaturalWidth) * 100) / 100)
+        )
+      : 1.15;
+  const effectiveScale = zoom === "fit" ? fitScale : zoom;
 
   function scrollToPage(target: number) {
     if (!numPages) return;
@@ -170,7 +227,10 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
   }
 
   function stepZoom(delta: number) {
-    setScale((prev) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round((prev + delta) * 100) / 100)));
+    setZoom((prev) => {
+      const current = prev === "fit" ? fitScale : prev;
+      return Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round((current + delta) * 100) / 100));
+    });
   }
 
   function copyMarkdownLink() {
@@ -181,7 +241,7 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)]/40 px-3 text-xs text-zinc-400">
+      <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)]/40 px-2.5 sm:px-3 text-xs text-zinc-400">
         {!compact && (
           <span className="truncate font-medium text-zinc-200" title={path}>
             {name}
@@ -216,11 +276,26 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
           <button type="button" onClick={() => stepZoom(-0.15)} title="Zoom out" className="sn-icon-btn p-1">
             <ZoomOut size={13} />
           </button>
-          <span className="min-w-[3ch] text-center text-[11px] tabular-nums text-zinc-300">
-            {Math.round(scale * 100)}%
-          </span>
+          <button
+            type="button"
+            onClick={() => setZoom("fit")}
+            title="Fit to pane width"
+            className={`sn-icon-btn min-w-[3ch] px-1.5 py-0.5 text-[11px] tabular-nums ${
+              zoom === "fit" ? "font-medium text-[var(--nuza-accent)]" : "text-zinc-300"
+            }`}
+          >
+            {zoom === "fit" ? "Fit" : `${Math.round(zoom * 100)}%`}
+          </button>
           <button type="button" onClick={() => stepZoom(0.15)} title="Zoom in" className="sn-icon-btn p-1">
             <ZoomIn size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => (z === "fit" ? 1 : "fit"))}
+            title={zoom === "fit" ? "Actual size (100%)" : "Fit to pane width"}
+            className="sn-icon-btn p-1"
+          >
+            <Maximize2 size={13} />
           </button>
           <span className="mx-0.5 h-3.5 w-px bg-[var(--sn-border)]" />
           <button
@@ -264,7 +339,7 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
           event.preventDefault();
           stepZoom(event.deltaY < 0 ? 0.1 : -0.1);
         }}
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-6"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-3 sm:p-6"
       >
         {loading && <p className="m-auto text-sm text-zinc-500">Loading PDF…</p>}
         {error && <p className="m-auto text-sm text-red-400">Couldn't render PDF: {error}</p>}
@@ -274,7 +349,8 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
               key={`${path}:${pageNumber}`}
               doc={doc}
               pageNumber={pageNumber}
-              scale={scale}
+              scale={effectiveScale}
+              fitToWidth={zoom === "fit"}
               onVisible={setCurrentPage}
             />
           ))}

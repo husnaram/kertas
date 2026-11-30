@@ -120,7 +120,7 @@ function SettingsPalette({ isOpen, onClose, settings, commands = NO_COMMANDS }: 
     <div
       onClick={onClose}
       className={cn(
-        "fixed inset-0 z-50 flex items-start justify-center bg-black/25 px-4 pb-4 pt-[14vh]",
+        "fixed inset-0 z-50 flex items-start justify-center bg-black/25 px-3 sm:px-4 pb-4 pt-[min(14vh,5rem)] sm:pt-[14vh]",
         isClosing ? "animate-fade-out" : "animate-fade-in"
       )}
     >
@@ -156,7 +156,7 @@ function SettingsPalette({ isOpen, onClose, settings, commands = NO_COMMANDS }: 
             ref={listRef}
             role="listbox"
             aria-label="Commands and settings"
-            className="max-h-[280px] min-h-0 overflow-y-auto border-t border-[var(--sn-border)] p-1.5"
+            className="max-h-[min(280px,50dvh)] min-h-0 overflow-y-auto border-t border-[var(--sn-border)] p-1.5"
           >
             {matches.map(({ setting, highlight }, index) => (
               // A row rather than a button: the switch inside is one already,
@@ -173,14 +173,14 @@ function SettingsPalette({ isOpen, onClose, settings, commands = NO_COMMANDS }: 
                 onClick={() => choose(setting)}
                 title={setting.description}
                 className={cn(
-                  "flex cursor-pointer items-center gap-3 rounded-[4px] px-2.5 py-1.5 text-[13px] leading-5 transition-colors",
+                  "flex cursor-pointer items-center gap-2 sm:gap-3 rounded-[4px] px-2.5 py-1.5 text-[13px] leading-5 transition-colors",
                   index === activeIndex ? "bg-[var(--sn-contrast-bg)]" : "hover:bg-[var(--sn-contrast-bg)]/60"
                 )}
               >
-                <span className="shrink-0 text-zinc-200">
+                <span className="min-w-0 truncate text-zinc-200">
                   <MatchedText name={setting.title} highlight={highlight} />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[11px] text-zinc-500">
+                <span className="hidden sm:inline min-w-0 flex-1 truncate text-[11px] text-zinc-500">
                   {setting.description}
                 </span>
                 {isCommand(setting) ? (

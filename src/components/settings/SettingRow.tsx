@@ -9,7 +9,7 @@ interface SettingRowProps {
 /** A label + description on the left, a control on the right. Shared layout for every settings row. */
 export default function SettingRow({ title, description, children }: SettingRowProps) {
   return (
-    <div className="flex items-start justify-between gap-4 py-3">
+    <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
       <div className="min-w-0">
         <h3 className="text-sm font-medium text-white">{title}</h3>
         <p className="text-xs text-gray-500 mt-1">{description}</p>

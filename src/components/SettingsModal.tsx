@@ -145,7 +145,7 @@ export default function SettingsModal({
   return (
     <div
       className={cn(
-        "fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4",
+        "fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-2 sm:p-4",
         isClosing ? "animate-fade-out" : "animate-fade-in"
       )}
       onClick={onClose}
@@ -153,11 +153,11 @@ export default function SettingsModal({
       <div
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "sn-panel w-[660px] h-[540px] max-w-full max-h-full overflow-hidden flex flex-col",
+          "sn-panel w-[660px] h-[min(540px,90dvh)] max-w-full max-h-full overflow-hidden flex flex-col",
           isClosing ? "animate-panel-out" : "animate-panel-in"
         )}
       >
-        <div className="flex items-center justify-between border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-5 py-3.5 shrink-0">
+        <div className="flex items-center justify-between border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)] px-4 sm:px-5 py-3.5 shrink-0">
           <h2 className="text-[15px] font-semibold text-white">Settings</h2>
           <button onClick={onClose} aria-label="Close settings" className="sn-icon-btn p-1">
             <X size={18} />
@@ -183,7 +183,7 @@ export default function SettingsModal({
             ))}
           </nav>
 
-          <div className="flex-1 min-w-0 overflow-y-auto px-5 py-3">
+          <div className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-5 py-3">
             {activeSection === "general" && (
               <GeneralSettings
                 autoSave={autoSave}

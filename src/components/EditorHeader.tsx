@@ -78,7 +78,7 @@ function NotePicker({
           const box = event.currentTarget.getBoundingClientRect();
           setMenu({ x: box.left, y: box.bottom + 4 });
         }}
-        className="sn-icon-btn absolute left-1/2 flex max-w-[40%] -translate-x-1/2 truncate px-3 py-1 text-sm text-zinc-200"
+        className="sn-icon-btn sm:absolute sm:left-1/2 sm:-translate-x-1/2 flex max-w-[55%] sm:max-w-[40%] min-w-0 truncate px-2.5 sm:px-3 py-1 text-sm text-zinc-200"
       >
         <span className="truncate">{name(currentFile)}</span>
         <ChevronDown size={13} className="shrink-0 text-zinc-500" />
@@ -125,7 +125,7 @@ function EditorHeader({
     <div className="ml-auto flex shrink-0 items-center gap-1.5">
       {(hasActiveFile || !!sideFile) && (
         <>
-          <span className="mr-1 text-[11px] font-medium text-zinc-500">{saveLabel}</span>
+          <span className="mr-1 hidden sm:inline text-[11px] font-medium text-zinc-500">{saveLabel}</span>
           <button
             data-tauri-drag-region="false"
             title="Save now"
@@ -159,8 +159,11 @@ function EditorHeader({
 
   if (sideFile && !single) {
     return (
-      <header className="relative flex h-11 compact:h-9 shrink-0 border-b border-[var(--sn-border)]">
-        <div data-tauri-drag-region className={`flex min-w-0 flex-1 items-center pr-3 ${leadingPadding}`}>
+      <header className="relative flex flex-col md:flex-row md:h-11 compact:md:h-9 shrink-0 border-b border-[var(--sn-border)]">
+        <div
+          data-tauri-drag-region
+          className={`flex h-10 md:h-auto min-w-0 flex-1 items-center pr-3 ${leadingPadding}`}
+        >
           <TabBar
             paths={openPaths}
             activePath={currentFile}
@@ -179,7 +182,7 @@ function EditorHeader({
         </div>
         <div
           data-tauri-drag-region
-          className="flex min-w-0 flex-1 items-center gap-4 border-l border-[var(--sn-border)] pl-3 pr-4"
+          className="flex h-10 md:h-auto min-w-0 flex-1 items-center gap-2 sm:gap-4 border-t md:border-t-0 md:border-l border-[var(--sn-border)] pl-3 pr-3 sm:pr-4"
         >
           <TabBar
             paths={[sideFile]}
@@ -204,7 +207,7 @@ function EditorHeader({
   return (
     <header
       data-tauri-drag-region
-      className={`relative h-11 compact:h-9 shrink-0 flex items-center gap-4 border-b border-[var(--sn-border)] pr-4 ${leadingPadding}`}
+      className={`relative h-11 compact:h-9 shrink-0 flex items-center gap-2 sm:gap-4 border-b border-[var(--sn-border)] pr-3 sm:pr-4 ${leadingPadding}`}
     >
       {single && hasActiveFile ? (
         <NotePicker

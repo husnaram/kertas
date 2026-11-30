@@ -911,6 +911,14 @@ textarea,
  * The colours are the appearance settings' own custom properties, set on the
  * root element by script - which is why these need !important to win.
  */
+@media (hover: none), (pointer: coarse) {
+  .cm-md-image-handle,
+  .cm-md-mermaid-expand,
+  .cm-md-table-add {
+    opacity: 0.75;
+  }
+}
+
 @page {
   margin: 18mm 16mm;
 }

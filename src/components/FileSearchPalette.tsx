@@ -103,7 +103,7 @@ function FileSearchPalette({
     <div
       onClick={onClose}
       className={cn(
-        "fixed inset-0 z-50 flex items-start justify-center bg-black/25 px-4 pb-4 pt-[14vh]",
+        "fixed inset-0 z-50 flex items-start justify-center bg-black/25 px-3 sm:px-4 pb-4 pt-[min(14vh,5rem)] sm:pt-[14vh]",
         isClosing ? "animate-fade-out" : "animate-fade-in"
       )}
     >
@@ -137,7 +137,7 @@ function FileSearchPalette({
         ) : (
           <ul
             ref={listRef}
-            className="max-h-[280px] min-h-0 overflow-y-auto border-t border-[var(--sn-border)] p-1.5"
+            className="max-h-[min(280px,50dvh)] min-h-0 overflow-y-auto border-t border-[var(--sn-border)] p-1.5"
           >
             {matches.map((match, index) => (
               <li key={match.entry.path}>

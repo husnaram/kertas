@@ -65,7 +65,7 @@ const editorTheme = EditorView.theme(
     /* The horizontal breathing room: compact and balanced, keeping the prose
        close to the header and side edge like Standard Notes. */
     ".cm-scroller": {
-      padding: "0 clamp(1rem, 2.5vw, 2rem)",
+      padding: "0 clamp(0.75rem, 2.5vw, 2rem)",
       alignItems: "flex-start",
     },
 
@@ -394,6 +394,8 @@ const editorTheme = EditorView.theme(
        narrower than its longest word - a table too wide for that scrolls. */
     ".cm-md-table-wrap": {
       display: "block",
+      maxWidth: "100%",
+      boxSizing: "border-box",
       overflowX: "auto",
       padding: "0.5em 0",
       whiteSpace: "normal",
@@ -447,7 +449,7 @@ const editorTheme = EditorView.theme(
     },
     ".cm-md-prop": {
       display: "grid",
-      gridTemplateColumns: "minmax(0, 9em) 1fr auto",
+      gridTemplateColumns: "minmax(0, min(9em, 36%)) 1fr auto",
       gap: "0 1.2em",
       alignItems: "baseline",
       padding: "0.16em 0.3em",
@@ -618,13 +620,21 @@ const editorTheme = EditorView.theme(
        from every element on the page. */
     ".cm-md-math": { whiteSpace: "normal", display: "inline-block", verticalAlign: "middle" },
     ".cm-md-math svg": { display: "inline-block", maxWidth: "100%", height: "auto", overflow: "visible" },
-    ".cm-md-math-block": { display: "block", padding: "0.5em 0", textAlign: "center", overflowX: "auto" },
+    ".cm-md-math-block": {
+      display: "block",
+      maxWidth: "100%",
+      padding: "0.5em 0",
+      textAlign: "center",
+      overflowX: "auto",
+    },
     ".cm-md-math-block svg": { display: "block", margin: "0 auto", maxWidth: "100%", height: "auto" },
     /* A Mermaid diagram: fitted to the column, centred, with the button that
        opens it full size in its corner. The source shows, set as code, while
        it draws, and the error in place of it when it does not parse. */
     ".cm-md-mermaid": {
       position: "relative",
+      maxWidth: "100%",
+      boxSizing: "border-box",
       margin: "0.6em 0",
       padding: "0.75em",
       borderRadius: "8px",
@@ -666,7 +676,7 @@ const editorTheme = EditorView.theme(
     ".cm-md-mermaid:hover .cm-md-mermaid-expand": { opacity: "1" },
     ".cm-md-math-source": { fontFamily: CODE_FONT_FAMILY, color: ink.code },
     ".cm-md-html": { whiteSpace: "normal" },
-    ".cm-md-html-block": { display: "block", padding: "0.3em 0", overflowX: "auto" },
+    ".cm-md-html-block": { display: "block", maxWidth: "100%", padding: "0.3em 0", overflowX: "auto" },
     ".cm-md-html h1": { fontSize: "1.6em" },
     ".cm-md-html h2": { fontSize: "1.4em" },
     ".cm-md-html h3": { fontSize: "1.2em" },
@@ -674,10 +684,13 @@ const editorTheme = EditorView.theme(
     ".cm-md-html ul": { listStyle: "disc outside" },
     ".cm-md-html ol": { listStyle: "decimal outside" },
     ".cm-md-html li": { display: "list-item" },
-    ".cm-md-html img, .cm-md-html video": {
+    ".cm-md-html img, .cm-md-html video, .cm-md-html iframe": {
       maxWidth: "100%",
       height: "auto",
       borderRadius: "0.4em",
+    },
+    ".cm-md-html audio, .cm-md-html canvas, .cm-md-html svg": {
+      maxWidth: "100%",
     },
     ".cm-md-html p": { margin: "0.35em 0" },
     ".cm-md-html h1, .cm-md-html h2, .cm-md-html h3, .cm-md-html h4, .cm-md-html h5, .cm-md-html h6": {

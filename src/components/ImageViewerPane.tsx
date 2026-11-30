@@ -56,14 +56,14 @@ function ImageViewerBody({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)]/40 px-3 text-xs text-zinc-400">
+      <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[var(--sn-border)] bg-[var(--sn-contrast-bg)]/40 px-2.5 sm:px-3 text-xs text-zinc-400">
         {!compact && (
           <span className="truncate font-medium text-zinc-200" title={path}>
             {name}
           </span>
         )}
         {naturalSize && (
-          <span className="shrink-0 tabular-nums text-[11px] text-zinc-500">
+          <span className="hidden sm:inline shrink-0 tabular-nums text-[11px] text-zinc-500">
             {naturalSize.w} × {naturalSize.h}
           </span>
         )}
@@ -129,7 +129,7 @@ function ImageViewerBody({
           event.preventDefault();
           stepZoom(event.deltaY < 0 ? 0.15 : -0.15);
         }}
-        className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6"
+        className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-3 sm:p-6"
       >
         {failed ? (
           <p className="text-sm text-zinc-500">Could not load "{name}".</p>

@@ -79,7 +79,7 @@ export default function SidePane({
   return (
     <section
       aria-label={`${name}, in the split`}
-      className="animate-fade-in flex min-w-0 flex-1 flex-col border-l border-[var(--sn-border)] print:hidden"
+      className="animate-fade-in flex min-h-0 min-w-0 flex-1 flex-col border-t border-[var(--sn-border)] md:border-t-0 md:border-l print:hidden"
     >
       {isEditor && (
         <>

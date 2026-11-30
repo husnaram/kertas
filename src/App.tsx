@@ -3,6 +3,7 @@ import { StateCommand } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
+import { X } from "lucide-react";
 import EditorHeader from "./components/EditorHeader";
 import StatusBar from "./components/StatusBar";
 import WritingStats from "./components/WritingStats";
@@ -57,6 +58,8 @@ import { joinPath } from "./lib/fileTree";
 import { DEFAULT_VIM_BAR, type VimBarStyle, vimBarColors } from "./lib/vimBar";
 import { DEFAULT_TAB_SIZE, type TabSize, isTabSize, tabSizeExtension } from "./lib/tabSize";
 import { useSteadyColumn } from "./hooks/useSteadyColumn";
+import { useViewport } from "./hooks/useViewport";
+import { DRAWER_BREAKPOINT, resolveResponsivePanels } from "./lib/responsive";
 import { report } from "./lib/notices";
 import { isMainWindow } from "./lib/windowLabel";
 import { addFrontmatter, addProperty, canAddFrontmatter } from "./lib/markdown/addFrontmatter";
@@ -113,7 +116,10 @@ const NO_PINS: string[] = [];
 
 function App() {
   const [mode, setMode] = useState<string>("normal");
-  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(
+    () => typeof window === "undefined" || window.innerWidth >= DRAWER_BREAKPOINT
+  );
+  const [drawerPane, setDrawerPane] = useState<"nav" | "notes">("notes");
   const [scope, setScope] = useState<NavScope>({ kind: "all" });
   const [renamingTabPath, setRenamingTabPath] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -259,7 +265,9 @@ function App() {
     (path: string) => {
       rememberVault(path);
       setScope({ kind: "all" });
-      setIsSidebarOpen(true);
+      if (typeof window === "undefined" || window.innerWidth >= DRAWER_BREAKPOINT) {
+        setIsSidebarOpen(true);
+      }
     },
     [rememberVault]
   );
@@ -371,6 +379,7 @@ function App() {
     resetBinding: resetKeymapBinding,
     resetAll: resetAllKeymaps,
   } = useKeymaps();
+  const viewport = useViewport();
   const { width: sidebarWidth, isResizing, startResize, resetWidth } = useResizableSidebar(sidebarSide);
   const {
     width: notesListWidth,
@@ -378,11 +387,22 @@ function App() {
     startResize: startNotesResize,
     resetWidth: resetNotesWidth,
   } = useResizableNotesList(sidebarSide);
+  const responsive = useMemo(
+    () => resolveResponsivePanels(viewport.width, sidebarWidth, notesListWidth),
+    [viewport.width, sidebarWidth, notesListWidth]
+  );
+  const lastOverlayMode = useRef(responsive.overlayDrawer);
+  useEffect(() => {
+    if (lastOverlayMode.current === responsive.overlayDrawer) return;
+    lastOverlayMode.current = responsive.overlayDrawer;
+    setIsSidebarOpen(!responsive.overlayDrawer);
+  }, [responsive.overlayDrawer]);
 
   // The width the left navigation rail and middle notes list take up, for
   // holding the note's column still while they slide in or out.
   const editorArea = useRef<HTMLDivElement>(null);
-  const panelSpace = isSidebarOpen && !zen && !singleNote ? sidebarWidth + notesListWidth : 0;
+  const panelSpace =
+    isSidebarOpen && !zen && !singleNote && !responsive.overlayDrawer ? responsive.drawerWidth : 0;
   useSteadyColumn(editorArea, panelSpace, !isResizing && !isResizingNotes);
 
   const hasActiveFile = currentFile !== "";
@@ -1117,6 +1137,7 @@ function App() {
       "search-files": () => {
         // The columns have to be open - and un-`inert` - before the search input
         // can take focus.
+        setDrawerPane("notes");
         setIsSidebarOpen(true);
         requestAnimationFrame(() => notesListRef.current?.focusSearch());
       },
@@ -1282,9 +1303,16 @@ function App() {
     vimModule.Vim.mapCommand("[[", "action", "nuzaPreviousHeading", {}, { context: "normal" });
   }, [vimModule, save, saveDirty]);
 
+  const dismissDrawerIfOverlay = useCallback(() => {
+    if (responsive.overlayDrawer) setIsSidebarOpen(false);
+  }, [responsive.overlayDrawer]);
+
+  const drawerOpen = isSidebarOpen && !zen && !singleNote;
+  const drawerVisibleOnPhone = responsive.mode !== "phone";
+
   return (
     <main
-      className="relative h-screen flex flex-col text-white overflow-hidden transition-[background-color] duration-300 motion-reduce:transition-none print:block print:h-auto print:overflow-visible"
+      className="relative h-dvh min-h-0 flex flex-col text-white overflow-hidden transition-[background-color] duration-300 motion-reduce:transition-none print:block print:h-auto print:overflow-visible"
       style={{ backgroundColor: "var(--nuza-bg-alpha)" }}
     >
       {zen && <ZenBar keys={formatBinding(keymapBindings["toggle-zen-mode"])} onExit={() => setZen(false)} />}
@@ -1294,100 +1322,205 @@ function App() {
           sidebarSide === "right" ? "flex-row-reverse" : ""
         }`}
       >
-        {/* Columns 1 & 2: Left Navigation Rail + Middle Notes List Pane. */}
+        {/* Backdrop when Columns 1 & 2 act as a slide-over drawer on compact screens. */}
+        {responsive.overlayDrawer && drawerOpen && (
+          <button
+            type="button"
+            aria-label="Close navigation drawer"
+            onClick={() => setIsSidebarOpen(false)}
+            className="animate-fade-in fixed inset-0 z-30 bg-black/50 backdrop-blur-[1px] print:hidden"
+          />
+        )}
+
+        {/* Columns 1 & 2: Left Navigation Rail + Middle Notes List Pane (docked wide, drawer narrow). */}
         <div
-          className={`h-full shrink-0 overflow-hidden print:hidden ${
-            isResizing || isResizingNotes ? "" : "sidebar-transition"
-          }`}
-          style={{ width: isSidebarOpen && !zen && !singleNote ? sidebarWidth + notesListWidth : 0 }}
-          inert={!isSidebarOpen || zen || singleNote}
+          onKeyDown={(event) => {
+            if (responsive.overlayDrawer && event.key === "Escape") {
+              event.stopPropagation();
+              setIsSidebarOpen(false);
+              returnFocusToEditor();
+            }
+          }}
+          className={
+            responsive.overlayDrawer
+              ? `absolute top-0 bottom-0 z-40 max-w-full overflow-hidden shadow-2xl transition-transform duration-200 ease-out print:hidden ${
+                  sidebarSide === "right" ? "right-0" : "left-0"
+                } ${
+                  drawerOpen
+                    ? "translate-x-0"
+                    : sidebarSide === "right"
+                      ? "translate-x-full pointer-events-none"
+                      : "-translate-x-full pointer-events-none"
+                }`
+              : `h-full shrink-0 overflow-hidden print:hidden ${
+                  isResizing || isResizingNotes ? "" : "sidebar-transition"
+                }`
+          }
+          style={{
+            width: responsive.overlayDrawer
+              ? responsive.drawerWidth
+              : drawerOpen
+                ? responsive.drawerWidth
+                : 0,
+          }}
+          inert={!drawerOpen}
         >
           <div
-            className={`flex h-full shrink-0 ${sidebarSide === "right" ? "flex-row-reverse" : ""}`}
-            style={{ width: sidebarWidth + notesListWidth }}
+            className="flex h-full flex-col"
+            style={{ width: responsive.drawerWidth, backgroundColor: "var(--sn-nav-bg)" }}
           >
-            <div className="h-full shrink-0" style={{ width: sidebarWidth }}>
-              <Sidebar
-                ref={sidebarRef}
-                data={folderData}
-                notes={fileIndex.notes}
-                onLoadFolder={loadFolder}
-                rootPath={rootPath}
-                scope={scope}
-                onScopeChange={setScope}
-                tags={tagsIndex}
-                untaggedCount={untaggedCount}
-                attachmentsCount={attachmentsCount}
-                trashCount={trashFiles.length}
-                onFocusSearch={() => requestAnimationFrame(() => notesListRef.current?.focusSearch())}
-                onOpenFolder={openFolder}
-                onFileSelect={selectFile}
-                onOpenToSide={(path) => void openToSide(path)}
-                onOpenInWindow={(path) => void openInNewWindow(path)}
-                onOpenAt={(path, line, column) => void openAt(path, line, column)}
-                currentFile={currentFile}
-                onCreateFile={createFile}
-                onCreateFolder={createFolder}
-                onRename={renameEntry}
-                onDuplicate={duplicateEntry}
-                onCopy={copyEntry}
-                pinned={vaultPins}
-                onTogglePin={togglePinned}
-                onDelete={deleteEntry}
-                onMove={moveEntry}
-                onAttachFiles={attachFiles}
-                vaults={vaults}
-                onSelectVault={openVault}
-                onRenameVault={renameVault}
-                onForgetVault={forgetVault}
-                onResizeStart={startResize}
-                onResizeReset={resetWidth}
-                isResizing={isResizing}
-                side={sidebarSide}
-                vimEnabled={vimEnabled}
-                onReturnFocus={returnFocusToEditor}
-                onOpenSettings={openSettings}
-              />
-            </div>
+            {responsive.mode === "phone" && (
+              <div className="flex shrink-0 items-center gap-1.5 border-b border-[var(--sn-border)] px-2.5 py-2">
+                <div className="flex min-w-0 flex-1 rounded-md bg-[var(--sn-contrast-bg)] p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setDrawerPane("nav")}
+                    className={`flex-1 cursor-pointer rounded-[4px] px-2 py-1 font-medium transition-colors ${
+                      drawerPane === "nav"
+                        ? "bg-[var(--sn-nav-selected)] text-white shadow-2xs"
+                        : "text-zinc-400"
+                    }`}
+                  >
+                    Folders &amp; Tags
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerPane("notes")}
+                    className={`flex-1 cursor-pointer rounded-[4px] px-2 py-1 font-medium transition-colors ${
+                      drawerPane === "notes"
+                        ? "bg-[var(--sn-nav-selected)] text-white shadow-2xs"
+                        : "text-zinc-400"
+                    }`}
+                  >
+                    Notes
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarOpen(false)}
+                  aria-label="Close drawer"
+                  className="sn-icon-btn shrink-0 p-1.5"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            )}
 
-            <NotesListPane
-              ref={notesListRef}
-              scope={scope}
-              rootPath={rootPath}
-              files={fileIndex.files}
-              trashFiles={trashFiles}
-              previews={notePreviews}
-              pinned={vaultPins}
-              tagsIndex={tagsIndex}
-              currentFile={currentFile}
-              dirtyPaths={dirtyPaths}
-              useNoteTitles={noteTitles}
-              searchShortcut={formatBinding(keymapBindings["search-files"])}
-              onSelectFile={(path) => void selectFile(path)}
-              onOpenToSide={(path) => void openToSide(path)}
-              onOpenInWindow={(path) => void openInNewWindow(path)}
-              onTogglePin={togglePinned}
-              onCreateNote={(dir) => void handleCreateNote(dir)}
-              onAttachImages={() => void insertImagesFromPicker()}
-              onAttachFiles={attachFiles}
-              onInsertAttachment={isEditorMain ? (path) => insertAttachmentIntoView(path) : undefined}
-              onRename={renameEntry}
-              onDuplicate={duplicateEntry}
-              onDelete={deleteEntry}
-              onRestore={restoreEntry}
-              onEmptyTrash={emptyTrash}
-              width={notesListWidth}
-              side={sidebarSide}
-              isResizing={isResizingNotes}
-              onResizeStart={startNotesResize}
-              onResizeReset={resetNotesWidth}
-              onReturnFocus={returnFocusToEditor}
-            />
+            <div
+              className={`flex min-h-0 flex-1 shrink-0 ${sidebarSide === "right" ? "flex-row-reverse" : ""}`}
+              style={{ width: responsive.drawerWidth }}
+            >
+              {(drawerVisibleOnPhone || drawerPane === "nav") && (
+                <div className="h-full shrink-0" style={{ width: responsive.sidebarWidth }}>
+                  <Sidebar
+                    ref={sidebarRef}
+                    data={folderData}
+                    notes={fileIndex.notes}
+                    onLoadFolder={loadFolder}
+                    rootPath={rootPath}
+                    scope={scope}
+                    onScopeChange={(next) => {
+                      setScope(next);
+                      if (responsive.mode === "phone") setDrawerPane("notes");
+                    }}
+                    tags={tagsIndex}
+                    untaggedCount={untaggedCount}
+                    attachmentsCount={attachmentsCount}
+                    trashCount={trashFiles.length}
+                    onFocusSearch={() => {
+                      if (responsive.mode === "phone") setDrawerPane("notes");
+                      requestAnimationFrame(() => notesListRef.current?.focusSearch());
+                    }}
+                    onOpenFolder={openFolder}
+                    onFileSelect={(path) => {
+                      void selectFile(path);
+                      dismissDrawerIfOverlay();
+                    }}
+                    onOpenToSide={(path) => {
+                      void openToSide(path);
+                      dismissDrawerIfOverlay();
+                    }}
+                    onOpenInWindow={(path) => void openInNewWindow(path)}
+                    onOpenAt={(path, line, column) => {
+                      void openAt(path, line, column);
+                      dismissDrawerIfOverlay();
+                    }}
+                    currentFile={currentFile}
+                    onCreateFile={createFile}
+                    onCreateFolder={createFolder}
+                    onRename={renameEntry}
+                    onDuplicate={duplicateEntry}
+                    onCopy={copyEntry}
+                    pinned={vaultPins}
+                    onTogglePin={togglePinned}
+                    onDelete={deleteEntry}
+                    onMove={moveEntry}
+                    onAttachFiles={attachFiles}
+                    vaults={vaults}
+                    onSelectVault={openVault}
+                    onRenameVault={renameVault}
+                    onForgetVault={forgetVault}
+                    onResizeStart={responsive.overlayDrawer ? () => {} : startResize}
+                    onResizeReset={resetWidth}
+                    isResizing={isResizing}
+                    side={sidebarSide}
+                    vimEnabled={vimEnabled}
+                    onReturnFocus={returnFocusToEditor}
+                    onOpenSettings={openSettings}
+                  />
+                </div>
+              )}
+
+              {(drawerVisibleOnPhone || drawerPane === "notes") && (
+                <NotesListPane
+                  ref={notesListRef}
+                  scope={scope}
+                  rootPath={rootPath}
+                  files={fileIndex.files}
+                  trashFiles={trashFiles}
+                  previews={notePreviews}
+                  pinned={vaultPins}
+                  tagsIndex={tagsIndex}
+                  currentFile={currentFile}
+                  dirtyPaths={dirtyPaths}
+                  useNoteTitles={noteTitles}
+                  searchShortcut={formatBinding(keymapBindings["search-files"])}
+                  onSelectFile={(path) => {
+                    void selectFile(path);
+                    dismissDrawerIfOverlay();
+                  }}
+                  onOpenToSide={(path) => {
+                    void openToSide(path);
+                    dismissDrawerIfOverlay();
+                  }}
+                  onOpenInWindow={(path) => void openInNewWindow(path)}
+                  onTogglePin={togglePinned}
+                  onCreateNote={(dir) => {
+                    void handleCreateNote(dir);
+                    dismissDrawerIfOverlay();
+                  }}
+                  onAttachImages={() => void insertImagesFromPicker()}
+                  onAttachFiles={attachFiles}
+                  onInsertAttachment={isEditorMain ? (path) => insertAttachmentIntoView(path) : undefined}
+                  onRename={renameEntry}
+                  onDuplicate={duplicateEntry}
+                  onDelete={deleteEntry}
+                  onRestore={restoreEntry}
+                  onEmptyTrash={emptyTrash}
+                  width={responsive.notesListWidth}
+                  side={sidebarSide}
+                  isResizing={isResizingNotes}
+                  onResizeStart={responsive.overlayDrawer ? () => {} : startNotesResize}
+                  onResizeReset={resetNotesWidth}
+                  onReturnFocus={returnFocusToEditor}
+                />
+              )}
+            </div>
           </div>
         </div>
 
         {/* Column 3: Self-contained Workspace (TabBar inside Column 3, Editor/Viewers, Split, Footer). */}
-        <div className="flex min-w-0 flex-1 flex-col print:block">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col print:block">
           <div className="zen-fold print:hidden" data-folded={zen} inert={zen}>
             <div className="min-h-0 overflow-hidden">
               <EditorHeader
@@ -1405,7 +1538,9 @@ function App() {
                 hasActiveFile={hasActiveFile}
                 autoSave={autoSave}
                 single={singleNote}
-                showTrafficLightPadding={!isSidebarOpen || singleNote || sidebarSide === "right"}
+                showTrafficLightPadding={
+                  !isSidebarOpen || singleNote || sidebarSide === "right" || responsive.overlayDrawer
+                }
                 recentPaths={recentFiles}
                 onOpenRecent={openNoteHere}
                 renamingPath={renamingTabPath}
@@ -1420,9 +1555,9 @@ function App() {
 
           <div
             ref={editorArea}
-            className="flex-1 min-h-0 relative flex overflow-hidden bg-[var(--nuza-editor-tint)] transition-[background-color] duration-300 motion-reduce:transition-none print:block print:h-auto print:overflow-visible print:rounded-none print:bg-transparent"
+            className="flex-1 min-h-0 relative flex flex-col md:flex-row overflow-hidden bg-[var(--nuza-editor-tint)] transition-[background-color] duration-300 motion-reduce:transition-none print:block print:h-auto print:overflow-visible print:rounded-none print:bg-transparent"
           >
-            <div className="relative flex min-w-0 flex-1 flex-col print:block">
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col print:block">
               {isEditorMain && (
                 <div className="contents print:hidden">
                   <ChangedOnDisk

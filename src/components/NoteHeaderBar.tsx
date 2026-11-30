@@ -179,7 +179,7 @@ export default function NoteHeaderBar({
   const showDropdown = focused && suggestions.length > 0 && (query.trim().length > 0 || allTags.length > 0);
 
   return (
-    <div className="shrink-0 select-none border-b border-[var(--sn-border)] px-[clamp(1rem,2.5vw,2rem)] pt-3.5 pb-2.5 print:hidden">
+    <div className="shrink-0 select-none border-b border-[var(--sn-border)] px-[clamp(0.75rem,2.5vw,2rem)] pt-3 sm:pt-3.5 pb-2.5 print:hidden">
       <div
         className="w-full"
         style={{
@@ -251,7 +251,7 @@ export default function NoteHeaderBar({
             </span>
           ))}
 
-          <div className="relative min-w-[180px] flex-1">
+          <div className="relative min-w-[min(180px,100%)] flex-1">
             <input
               ref={tagInputRef}
               type="text"
@@ -300,7 +300,7 @@ export default function NoteHeaderBar({
               <div
                 role="listbox"
                 aria-label="Tag and link suggestions"
-                className="sn-panel absolute left-0 top-full z-30 mt-1 max-h-56 w-72 max-w-[calc(100vw-3rem)] overflow-y-auto py-1 shadow-xl"
+                className="sn-panel absolute left-0 top-full z-30 mt-1 max-h-56 w-[min(18rem,calc(100vw-2rem))] overflow-y-auto py-1 shadow-xl"
               >
                 {suggestions.map((item, idx) => {
                   const selected = idx === activeIndex;
