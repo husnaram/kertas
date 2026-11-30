@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { ChevronsUpDown, FolderOpen, Pencil, X } from "lucide-react";
+import { ChevronsUpDown, Cloud, FolderOpen, Pencil, X } from "lucide-react";
 import { cn } from "cn";
 import { Vault } from "@/lib/vaults";
 import { useExitAnimation } from "@/hooks/useExitAnimation";
@@ -11,6 +11,7 @@ export interface VaultSwitcherProps {
   currentPath: string | null;
   onSelect: (path: string) => Promise<boolean> | boolean;
   onOpenFolder?: () => void;
+  onConnectRemote?: () => void;
   onRename: (path: string, name: string) => void;
   onForget: (path: string) => void;
 }
@@ -28,6 +29,7 @@ function VaultSwitcher({
   currentPath,
   onSelect,
   onOpenFolder,
+  onConnectRemote,
   onRename,
   onForget,
 }: VaultSwitcherProps) {
@@ -158,6 +160,19 @@ function VaultSwitcher({
             <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--nuza-accent)]" />
             Open folder...
           </button>
+
+          {onConnectRemote && (
+            <button
+              onClick={() => {
+                close();
+                onConnectRemote();
+              }}
+              className="flex w-full cursor-pointer items-center gap-2 border-t border-[var(--sn-border)] px-2.5 py-1.5 text-left text-[13px] text-zinc-300 transition-colors hover:bg-[var(--sn-contrast-bg)] hover:text-white"
+            >
+              <Cloud className="h-3.5 w-3.5 shrink-0 text-[var(--nuza-accent)]" />
+              Connect remote / mobile vault...
+            </button>
+          )}
         </div>
       )}
 

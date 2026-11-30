@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { PanelSide } from "@/hooks/useResizableSidebar";
 import type { TabSize } from "@/lib/tabSize";
-import { X, SlidersHorizontal, Palette, Keyboard, Info, LucideIcon } from "lucide-react";
+import { X, SlidersHorizontal, Palette, Keyboard, Cloud, Info, LucideIcon } from "lucide-react";
 import { cn } from "cn";
 import { useExitAnimation } from "@/hooks/useExitAnimation";
 import { KeymapAction } from "@/lib/keymaps";
@@ -10,15 +10,18 @@ import { Appearance, Theme, paletteFor } from "@/lib/appearance";
 import type { VimBarStyle } from "@/lib/vimBar";
 import AppearanceSettings from "./settings/AppearanceSettings";
 import KeymapSettings from "./settings/KeymapSettings";
+import SyncSettings from "./settings/SyncSettings";
 import InfoSettings from "./settings/InfoSettings";
 import type { SpellLanguage } from "@/lib/spellDictionaries";
+import type { SyncConfigView, SyncStatusSummary } from "@/lib/sync";
 
-type SettingsSection = "general" | "appearance" | "keymaps" | "info";
+export type SettingsSection = "general" | "appearance" | "keymaps" | "sync" | "info";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon }[] = [
   { id: "general", label: "General", icon: SlidersHorizontal },
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "keymaps", label: "Keymaps", icon: Keyboard },
+  { id: "sync", label: "Sync", icon: Cloud },
   { id: "info", label: "Info", icon: Info },
 ];
 
@@ -73,6 +76,14 @@ interface SettingsModalProps {
   resetKeymapBinding: (action: KeymapAction) => void;
   resetAllKeymaps: () => void;
   appVersion: string | null;
+  activeSection?: SettingsSection;
+  onSectionChange?: (section: SettingsSection) => void;
+  rootPath: string | null | undefined;
+  syncConfig: SyncConfigView | null;
+  syncStatus: SyncStatusSummary;
+  onSyncConfigChange: (next: SyncConfigView | null) => void;
+  onTriggerSync: () => Promise<unknown>;
+  onOpenConnectRemote: () => void;
 }
 
 export default function SettingsModal({
@@ -125,8 +136,18 @@ export default function SettingsModal({
   resetKeymapBinding,
   resetAllKeymaps,
   appVersion,
+  activeSection: controlledSection,
+  onSectionChange,
+  rootPath,
+  syncConfig,
+  syncStatus,
+  onSyncConfigChange,
+  onTriggerSync,
+  onOpenConnectRemote,
 }: SettingsModalProps) {
-  const [activeSection, setActiveSection] = useState<SettingsSection>("general");
+  const [internalSection, setInternalSection] = useState<SettingsSection>("general");
+  const activeSection = controlledSection ?? internalSection;
+  const setActiveSection = onSectionChange ?? setInternalSection;
   const { isMounted, isClosing } = useExitAnimation(isOpen);
 
   useEffect(() => {
@@ -246,6 +267,20 @@ export default function SettingsModal({
                 setBinding={setKeymapBinding}
                 resetBinding={resetKeymapBinding}
                 resetAll={resetAllKeymaps}
+              />
+            )}
+
+            {activeSection === "sync" && (
+              <SyncSettings
+                rootPath={rootPath}
+                syncConfig={syncConfig}
+                syncStatus={syncStatus}
+                onConfigChange={onSyncConfigChange}
+                onTriggerSync={onTriggerSync}
+                onOpenConnectRemote={() => {
+                  onClose();
+                  onOpenConnectRemote();
+                }}
               />
             )}
 

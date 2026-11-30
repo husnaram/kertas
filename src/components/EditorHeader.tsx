@@ -1,6 +1,8 @@
 import { memo, useState } from "react";
 import { ChevronDown, PanelLeft, Save } from "lucide-react";
 import { isMacPlatform } from "@/lib/platform";
+import type { SyncStatusSummary } from "@/lib/sync";
+import SyncStatusBadge from "./SyncStatusBadge";
 import TabBar from "./TabBar";
 import ContextMenu, { ContextMenuItem } from "./Sidebar/ContextMenu";
 
@@ -42,6 +44,10 @@ interface EditorHeaderProps {
   sideFile?: string | null;
   /** Closes the right split pane. */
   onCloseSide?: () => void;
+  /** Live multi-device sync status badge for the open vault. */
+  syncStatus?: SyncStatusSummary;
+  onSyncNow?: () => void;
+  onOpenSyncSettings?: () => void;
 }
 
 /**
@@ -113,6 +119,9 @@ function EditorHeader({
   onCancelTabRename,
   sideFile = null,
   onCloseSide,
+  syncStatus,
+  onSyncNow,
+  onOpenSyncSettings,
 }: EditorHeaderProps) {
   // macOS traffic lights overlay the top-left corner of the window, so Column 3
   // only clears them when Columns 1 & 2 are collapsed, on the right, or in single-note mode.
@@ -123,6 +132,9 @@ function EditorHeader({
 
   const actions = (
     <div className="ml-auto flex shrink-0 items-center gap-1.5">
+      {syncStatus && onSyncNow && onOpenSyncSettings && (
+        <SyncStatusBadge status={syncStatus} onSyncNow={onSyncNow} onOpenSyncSettings={onOpenSyncSettings} />
+      )}
       {(hasActiveFile || !!sideFile) && (
         <>
           <span className="mr-1 hidden sm:inline text-[11px] font-medium text-zinc-500">{saveLabel}</span>

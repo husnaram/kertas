@@ -113,6 +113,12 @@ export async function hydrateVaultPins(vault: string, legacyPaths: string[]): Pr
   return invoke<string[]>("get_vault_pins");
 }
 
+/** Reads `<vault>/.kertas/pins.json` directly without merging localStorage. */
+export async function readVaultPinsFromDisk(): Promise<string[]> {
+  if (!isTauri()) return [];
+  return invoke<string[]>("get_vault_pins");
+}
+
 /** Persists the active vault's pinned note list into `<vault>/.kertas/pins.json`. */
 export async function persistVaultPins(paths: string[]): Promise<string[]> {
   if (!isTauri()) return paths;

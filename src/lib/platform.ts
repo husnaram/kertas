@@ -11,6 +11,12 @@ export function isLinuxPlatform(): boolean {
   return /linux/i.test(platformName()) && !/android/i.test(platformName());
 }
 
+/** True when running inside a mobile OS browser/webview (Android or iOS). */
+export function isMobilePlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /android|iphone|ipad|ipod/i.test(`${platformName()} ${navigator.userAgent ?? ""}`);
+}
+
 /** The platform's user-agent string, however it chooses to report it. */
 function platformName(): string {
   if (typeof navigator === "undefined") return "";

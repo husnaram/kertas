@@ -122,6 +122,8 @@ interface SidebarProps {
   onReturnFocus?: () => void;
   /** Opens application Settings from Column 1's footer rail. */
   onOpenSettings?: () => void;
+  /** Opens Connect Remote / Mobile Vault onboarding dialog. */
+  onConnectRemote?: () => void;
   ref?: Ref<SidebarHandle>;
 }
 
@@ -164,6 +166,7 @@ function Sidebar({
   vimEnabled = false,
   onReturnFocus,
   onOpenSettings,
+  onConnectRemote,
   ref,
 }: SidebarProps) {
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
@@ -892,6 +895,7 @@ function Sidebar({
         currentPath={rootPath ?? null}
         onSelect={onSelectVault}
         onOpenFolder={onOpenFolder}
+        onConnectRemote={onConnectRemote}
         onRename={onRenameVault}
         onForget={onForgetVault}
       />

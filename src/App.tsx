@@ -11,7 +11,8 @@ import Sidebar, { SidebarHandle } from "./components/Sidebar";
 import NotesListPane, { type NotesListHandle } from "./components/NotesListPane";
 import ImageViewerPane from "./components/ImageViewerPane";
 import PdfViewerPane from "./components/PdfViewerPane";
-import SettingsModal from "./components/SettingsModal";
+import SettingsModal, { type SettingsSection } from "./components/SettingsModal";
+import SyncConnectModal from "./components/SyncConnectModal";
 import FileSearchPalette from "./components/FileSearchPalette";
 import SettingsPalette, { type PaletteCommand } from "./components/SettingsPalette";
 import NameNoteDialog from "./components/NameNoteDialog";
@@ -46,10 +47,13 @@ import {
   movePins,
   persistVaultPins,
   readPins,
+  readVaultPinsFromDisk,
   setVaultPinsInStore,
   togglePin,
 } from "./lib/pins";
 import { hydrateVaultDictionary } from "./lib/userDictionary";
+import { useVaultSync } from "./hooks/useVaultSync";
+import type { ConnectedVaultInfo, SyncReport } from "./lib/sync";
 import { useOutline } from "./hooks/useOutline";
 import { hasEmbeds, refreshEmbeds, setVaultFiles } from "./lib/markdown/embedIndex";
 import {
@@ -133,6 +137,8 @@ function App() {
   const [scope, setScope] = useState<NavScope>({ kind: "all" });
   const [renamingTabPath, setRenamingTabPath] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
+  const [isConnectRemoteOpen, setIsConnectRemoteOpen] = useState(false);
   const [isQuickOpenOpen, setIsQuickOpenOpen] = useState(false);
   const [isQuickSettingsOpen, setIsQuickSettingsOpen] = useState(false);
   const [appVersion, setAppVersion] = useState<string | null>(null);
@@ -527,6 +533,52 @@ function App() {
     [rootPath, setStoredPins]
   );
   const { notices, dismiss: dismissNotice, hold: noticeHold } = useNotices();
+
+  const handleSyncApplied = useCallback(
+    (report: SyncReport) => {
+      if (!rootPath) return;
+      if (report.metaChanged || report.updatedPaths.length > 0) {
+        setNoteTagsOverrides(new Map());
+        setTagScanRevision((rev) => rev + 1);
+        void readVaultPinsFromDisk()
+          .then((syncedPins) => {
+            setStoredPins((stored) => setVaultPinsInStore(readPins(stored), rootPath, syncedPins));
+          })
+          .catch(() => {});
+        void hydrateVaultDictionary();
+      }
+    },
+    [rootPath, setStoredPins]
+  );
+
+  const syncActivitySignature = useMemo(
+    () =>
+      `${tagScanRevision}:${vaultPins.join("|")}:${fileIndex.notes.length}:${fileIndex.files.length}:${trashFiles.length}`,
+    [tagScanRevision, vaultPins, fileIndex.notes.length, fileIndex.files.length, trashFiles.length]
+  );
+
+  const { syncConfig, setSyncConfig, syncStatus, triggerSync, reloadSyncState } = useVaultSync({
+    rootPath,
+    dirtyCount: dirtyPaths.size,
+    activitySignature: syncActivitySignature,
+    onSyncApplied: handleSyncApplied,
+  });
+
+  const handleRemoteVaultConnected = useCallback(
+    async (info: ConnectedVaultInfo) => {
+      await openVault(info.vaultPath);
+      await reloadSyncState();
+      await triggerSync();
+    },
+    [openVault, reloadSyncState, triggerSync]
+  );
+
+  const handleOpenManagedVault = useCallback(
+    async (path: string) => {
+      await openVault(path);
+    },
+    [openVault]
+  );
 
   // Whatever comes to the front is what was most recently worked in. The
   // scratch note has no path, and is not a file to come back to.
@@ -1003,7 +1055,14 @@ function App() {
       return !open;
     });
   }, [returnFocusToEditor, singleNote, setSingleNote]);
-  const openSettings = useCallback(() => setIsSettingsOpen(true), []);
+  const openSettings = useCallback(() => {
+    setSettingsSection("general");
+    setIsSettingsOpen(true);
+  }, []);
+  const openSyncSettings = useCallback(() => {
+    setSettingsSection("sync");
+    setIsSettingsOpen(true);
+  }, []);
   /** A note chosen from the single-note window's picker: opened there, in place. */
   const openNoteHere = useCallback(
     (path: string) => void openTarget({ kind: "file", path, single: true }),
@@ -1509,6 +1568,7 @@ function App() {
                     vimEnabled={vimEnabled}
                     onReturnFocus={returnFocusToEditor}
                     onOpenSettings={openSettings}
+                    onConnectRemote={() => setIsConnectRemoteOpen(true)}
                   />
                 </div>
               )}
@@ -1591,6 +1651,9 @@ function App() {
                 onCancelTabRename={handleCancelTabRename}
                 sideFile={sideFile}
                 onCloseSide={closeSide}
+                syncStatus={syncStatus}
+                onSyncNow={() => void triggerSync()}
+                onOpenSyncSettings={openSyncSettings}
               />
             </div>
           </div>
@@ -1652,9 +1715,18 @@ function App() {
                       New Note
                     </button>
                     {!rootPath ? (
-                      <button type="button" onClick={() => void openFolder()} className="sn-btn-secondary">
-                        Open Folder
-                      </button>
+                      <>
+                        <button type="button" onClick={() => void openFolder()} className="sn-btn-secondary">
+                          Open Folder
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsConnectRemoteOpen(true)}
+                          className="sn-btn-secondary"
+                        >
+                          Connect Remote Vault
+                        </button>
+                      </>
                     ) : (
                       <button
                         type="button"
@@ -1851,9 +1923,27 @@ function App() {
         <Notices notices={notices} onDismiss={dismissNotice} hold={noticeHold} />
       </div>
 
+      <SyncConnectModal
+        isOpen={isConnectRemoteOpen}
+        onClose={() => setIsConnectRemoteOpen(false)}
+        onVaultConnected={handleRemoteVaultConnected}
+        onOpenVaultPath={handleOpenManagedVault}
+      />
+
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
+        activeSection={settingsSection}
+        onSectionChange={setSettingsSection}
+        rootPath={rootPath}
+        syncConfig={syncConfig}
+        syncStatus={syncStatus}
+        onSyncConfigChange={(next) => {
+          setSyncConfig(next);
+          if (next?.configured && next.autoSync) void triggerSync();
+        }}
+        onTriggerSync={triggerSync}
+        onOpenConnectRemote={() => setIsConnectRemoteOpen(true)}
         autoSave={autoSave}
         setAutoSave={setAutoSave}
         vimEnabled={vimEnabled}
