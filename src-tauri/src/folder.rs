@@ -141,3 +141,86 @@ pub(crate) async fn list_folder(
     })
     .await
 }
+
+#[derive(serde::Serialize)]
+pub(crate) struct ManagedVault {
+    pub(crate) name: String,
+    pub(crate) path: String,
+}
+
+fn managed_vaults_root(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("vaults"))
+        .map_err(|e| e.to_string())
+}
+
+pub(crate) fn safe_vault_folder_name(name: &str) -> Result<String, String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+        return Err("Enter a valid vault name".to_string());
+    }
+    let clean: String = trimmed
+        .chars()
+        .map(|ch| match ch {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
+            _ if ch.is_control() => '-',
+            _ => ch,
+        })
+        .collect();
+    let clean = clean.trim_matches('.').trim().to_string();
+    if clean.is_empty() {
+        return Err("Enter a valid vault name".to_string());
+    }
+    Ok(clean)
+}
+
+/// Lists app-managed vaults created inside `app_data_dir()/vaults`, used on
+/// mobile and when provisioning synced vaults without a native folder picker.
+#[tauri::command]
+pub(crate) async fn list_managed_vaults(
+    window: tauri::WebviewWindow,
+) -> Result<Vec<ManagedVault>, String> {
+    let app = window.app_handle().clone();
+    off_thread(move || {
+        let base = managed_vaults_root(&app)?;
+        if !base.is_dir() {
+            return Ok(Vec::new());
+        }
+        let mut vaults = Vec::new();
+        for entry in std::fs::read_dir(&base)
+            .map_err(|e| e.to_string())?
+            .flatten()
+        {
+            let path = entry.path();
+            if path.is_dir() {
+                vaults.push(ManagedVault {
+                    name: entry.file_name().to_string_lossy().into_owned(),
+                    path: path.to_string_lossy().into_owned(),
+                });
+            }
+        }
+        vaults.sort_by_key(|v| v.name.to_lowercase());
+        Ok(vaults)
+    })
+    .await
+}
+
+/// Creates (if absent) and opens a managed vault inside `app_data_dir()/vaults/<name>`.
+#[tauri::command]
+pub(crate) async fn open_named_vault(
+    window: tauri::WebviewWindow,
+    name: String,
+) -> Result<OpenedFolder, String> {
+    let app = window.app_handle().clone();
+    off_thread(move || {
+        let base = managed_vaults_root(&app)?;
+        let safe_name = safe_vault_folder_name(&name)?;
+        let target = base.join(&safe_name);
+        std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+        let opened = adopt_folder(&window, target.to_string_lossy().into_owned())?;
+        crate::multiwindow::changed(&app);
+        Ok(opened)
+    })
+    .await
+}

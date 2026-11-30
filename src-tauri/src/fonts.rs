@@ -3,6 +3,7 @@ use crate::tasks::off_thread;
 /// True for legacy symbol-encoded fonts (Wingdings, Webdings, ...), which map
 /// plain letters to pictographs. Picking one would turn every note - and the
 /// line numbers - into symbols, since the monospace fallback never kicks in.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) fn is_symbol_font(data: &[u8], index: u32) -> bool {
     let Some(cmap) = ttf_parser::Face::parse(data, index)
         .ok()
@@ -42,6 +43,7 @@ pub(crate) async fn list_system_fonts() -> Vec<String> {
         .unwrap_or_default()
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) fn system_font_families() -> Vec<String> {
     let mut db = fontdb::Database::new();
     db.load_system_fonts();
@@ -57,4 +59,9 @@ pub(crate) fn system_font_families() -> Vec<String> {
     let mut families: Vec<String> = families.into_iter().collect();
     families.sort_by_key(|name| name.to_lowercase());
     families
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub(crate) fn system_font_families() -> Vec<String> {
+    Vec::new()
 }

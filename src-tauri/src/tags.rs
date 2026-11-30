@@ -19,30 +19,15 @@
 
 use crate::search::PREVIEW_LENGTH;
 use crate::state::{locked, vault_of, within_vault, Vault};
+use crate::vault_meta::{key_matches_or_under, rel_key, write_kertas_json, KERTAS_DIR};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const TAG_STORE_DIR: &str = ".kertas";
 const TAG_STORE_FILE: &str = "tags.json";
 
 fn store_path(root: &Path) -> PathBuf {
-    root.join(TAG_STORE_DIR).join(TAG_STORE_FILE)
-}
-
-fn rel_key(root: &Path, path: &Path) -> Option<String> {
-    let rel = path.strip_prefix(root).ok()?;
-    let parts: Vec<String> = rel
-        .components()
-        .filter_map(|c| match c {
-            std::path::Component::Normal(s) => Some(s.to_string_lossy().into_owned()),
-            _ => None,
-        })
-        .collect();
-    if parts.is_empty() {
-        return None;
-    }
-    Some(parts.join("/"))
+    root.join(KERTAS_DIR).join(TAG_STORE_FILE)
 }
 
 fn find_key(map: &BTreeMap<String, Vec<String>>, target: &str) -> Option<String> {
@@ -59,16 +44,6 @@ fn find_key(map: &BTreeMap<String, Vec<String>>, target: &str) -> Option<String>
         }
     }
     None
-}
-
-fn key_matches_or_under(key: &str, prefix: &str) -> bool {
-    if cfg!(windows) {
-        let k = key.to_lowercase();
-        let p = prefix.to_lowercase();
-        k == p || k.starts_with(&format!("{}/", p))
-    } else {
-        key == prefix || key.starts_with(&format!("{}/", prefix))
-    }
 }
 
 fn normalize_tags(tags: Vec<String>) -> Vec<String> {
@@ -99,18 +74,11 @@ fn load_map_unlocked(root: &Path) -> BTreeMap<String, Vec<String>> {
 }
 
 fn save_map_unlocked(root: &Path, map: &BTreeMap<String, Vec<String>>) -> Result<(), String> {
-    let path = store_path(root);
     if map.is_empty() {
-        let _ = fs::remove_file(&path);
-        return Ok(());
+        write_kertas_json::<BTreeMap<String, Vec<String>>>(root, TAG_STORE_FILE, None)
+    } else {
+        write_kertas_json(root, TAG_STORE_FILE, Some(map))
     }
-    let dir = root.join(TAG_STORE_DIR);
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let json = serde_json::to_string_pretty(map).map_err(|e| e.to_string())?;
-    let mut temp = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
-    std::io::Write::write_all(&mut temp, json.as_bytes()).map_err(|e| e.to_string())?;
-    temp.persist(&path).map_err(|e| e.error.to_string())?;
-    Ok(())
 }
 
 /// Persists independent metadata tags for a single file inside `<vault>/.kertas/tags.json`,

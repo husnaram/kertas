@@ -26,9 +26,7 @@ tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-window-vibrancy = "0.8.0"
 tauri-plugin-dialog = "2"
-fontdb = "0.24.0"
 ttf-parser = "0.25"
 typst = "0.15"
 typst-layout = "0.15"
@@ -37,15 +35,9 @@ typst-assets = { version = "0.15", features = ["fonts"] }
 # Notes are written to a temporary file and renamed over the target, so a
 # crash mid-save cannot truncate one.
 tempfile = "3"
-# Notices a note being changed underneath the app - by a sync client, a
-# git checkout, or another editor.
-notify = "8"
 # The content search's regular-expression mode. Already compiled into the app
 # by tauri; this asks for it by name.
 regex = "1"
-# Deleting a note puts it in the Trash, the Recycle Bin or the XDG trash
-# rather than unlinking it - the app has no undo, and the OS does.
-trash = "5"
 # Serving the images and video a note points at, over nuza-media:// rather
 # than through Tauri's asset protocol - see `serve_media`. All three already
 # came in under tauri; these are the same versions, asked for by name.
@@ -58,10 +50,14 @@ tokio = { version = "1", features = ["sync"] }
 log = "0.4"
 tauri-plugin-log = "2"
 
-# `nuza <path>` while the app is already open hands the path to the open
-# window rather than starting a second one. Desktop only, like the command.
+# Desktop-only capabilities: CLI handoff, window backdrop effects, system font scan,
+# OS trash bin integration, and filesystem change watcher.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"
+window-vibrancy = "0.8.0"
+fontdb = "0.24.0"
+notify = "8"
+trash = "5"
 
 # A rename that refuses to replace what is already there. Every platform has
 # one and none of them is `fs::rename`, which is why these are here.

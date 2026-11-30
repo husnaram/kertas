@@ -30,6 +30,7 @@ pub(crate) struct Vault {
     /// Kept alive for as long as its folder is open - dropping a watcher is
     /// how notify stops watching, so replacing this is how switching vaults
     /// stops listening to the old one.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub(crate) watcher: Mutex<Option<notify::RecommendedWatcher>>,
     /// Every file in the folder, and the text of the notes, kept current as
     /// the folder changes - what search, quick-open and the scans read.
@@ -39,6 +40,8 @@ pub(crate) struct Vault {
     pub(crate) write_locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
     /// Coordinates reads and writes to the vault's `.kertas/tags.json` store.
     pub(crate) tags_lock: Mutex<()>,
+    /// Coordinates reads and writes to `.kertas/pins.json` and `.kertas/dictionary.json`.
+    pub(crate) meta_lock: Mutex<()>,
 }
 
 /// Every window's vault, by the window's label.

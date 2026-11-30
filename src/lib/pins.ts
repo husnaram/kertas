@@ -1,3 +1,4 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { isWithin, rewritePath, samePath } from "./path";
 
 /**
@@ -52,4 +53,68 @@ export function forgetPins(pins: PinStore, gone: string): PinStore {
     if (kept.length) next[vault] = kept;
   }
   return changed ? next : pins;
+}
+
+/** Replaces the pinned note paths recorded for a single `vault`. */
+export function setVaultPinsInStore(pins: PinStore, vault: string, paths: string[]): PinStore {
+  const deduped = Array.from(new Set(paths));
+  const current = pins[vault] ?? [];
+  if (deduped.length === current.length && deduped.every((p, i) => p === current[i])) {
+    return pins;
+  }
+  const next: PinStore = { ...pins };
+  if (deduped.length) {
+    next[vault] = deduped;
+  } else {
+    delete next[vault];
+  }
+  return next;
+}
+
+const PIN_MIGRATION_KEY = "pinnedNotesMigrated";
+
+function readMigratedVaults(): string[] {
+  try {
+    const saved = localStorage.getItem(PIN_MIGRATION_KEY);
+    const parsed: unknown = saved ? JSON.parse(saved) : [];
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function isVaultPinsMigrated(vault: string): boolean {
+  return readMigratedVaults().includes(vault);
+}
+
+export function markVaultPinsMigrated(vault: string): void {
+  try {
+    const existing = readMigratedVaults();
+    if (!existing.includes(vault)) {
+      localStorage.setItem(PIN_MIGRATION_KEY, JSON.stringify([...existing, vault]));
+    }
+  } catch {
+    // Ignore storage quota / private mode failures.
+  }
+}
+
+/**
+ * Loads `<vault>/.kertas/pins.json` from Rust backend, performing a one-time
+ * migration of legacy `localStorage` pins on first open so un-pinning later on
+ * any device is never overwritten by stale local data.
+ */
+export async function hydrateVaultPins(vault: string, legacyPaths: string[]): Promise<string[]> {
+  if (!isTauri()) return legacyPaths;
+  if (!isVaultPinsMigrated(vault)) {
+    const merged = await invoke<string[]>("merge_vault_pins", { paths: legacyPaths });
+    markVaultPinsMigrated(vault);
+    return merged;
+  }
+  return invoke<string[]>("get_vault_pins");
+}
+
+/** Persists the active vault's pinned note list into `<vault>/.kertas/pins.json`. */
+export async function persistVaultPins(paths: string[]): Promise<string[]> {
+  if (!isTauri()) return paths;
+  return invoke<string[]>("set_vault_pins", { paths });
 }

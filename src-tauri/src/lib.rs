@@ -20,6 +20,7 @@ mod tasks;
 mod titles;
 mod tree;
 mod typst_math;
+mod vault_meta;
 mod watcher;
 mod wiki;
 mod window;
@@ -93,9 +94,12 @@ pub fn run() {
 
             // What `nuza <path>` started this run on, if it did. Read here, not
             // by the window, so it does not depend on who asks first.
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             let launched = std::env::current_dir()
                 .ok()
                 .and_then(|cwd| cli::target_from_args(&std::env::args().collect::<Vec<_>>(), &cwd));
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            let launched: Option<cli::OpenTarget> = None;
             if let Some(target) = launched.clone() {
                 app.state::<state::LaunchTarget>()
                     .queue(multiwindow::MAIN_WINDOW, target);
@@ -158,6 +162,8 @@ pub fn run() {
             folder::load_folder_picker,
             folder::open_folder,
             folder::list_folder,
+            folder::list_managed_vaults,
+            folder::open_named_vault,
             files::read_file,
             files::read_file_bytes,
             files::existing_files,
@@ -168,6 +174,12 @@ pub fn run() {
             wiki::list_wiki_links,
             search::list_tags,
             tags::set_note_tags,
+            vault_meta::get_vault_pins,
+            vault_meta::set_vault_pins,
+            vault_meta::merge_vault_pins,
+            vault_meta::get_vault_dictionary,
+            vault_meta::add_vault_dictionary_word,
+            vault_meta::merge_vault_dictionary,
             search::list_titles,
             search::list_note_previews,
             launch::take_launch_target,

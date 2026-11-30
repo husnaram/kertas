@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StateCommand } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { getVersion } from "@tauri-apps/api/app";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { X } from "lucide-react";
 import EditorHeader from "./components/EditorHeader";
 import StatusBar from "./components/StatusBar";
@@ -39,7 +39,17 @@ import { useVaults } from "./hooks/useVaults";
 import { useAppearance } from "./hooks/useAppearance";
 import { usePersistedState } from "./hooks/usePersistedState";
 import { useRecentFiles } from "./hooks/useRecentFiles";
-import { PinStore, forgetPins, movePins, readPins, togglePin } from "./lib/pins";
+import {
+  PinStore,
+  forgetPins,
+  hydrateVaultPins,
+  movePins,
+  persistVaultPins,
+  readPins,
+  setVaultPinsInStore,
+  togglePin,
+} from "./lib/pins";
+import { hydrateVaultDictionary } from "./lib/userDictionary";
 import { useOutline } from "./hooks/useOutline";
 import { hasEmbeds, refreshEmbeds, setVaultFiles } from "./lib/markdown/embedIndex";
 import {
@@ -477,10 +487,42 @@ function App() {
 
   // The open vault's pins, as one list per vault so the sidebar is only
   // handed a new one when they change.
+  const pinsRef = useRef(pins);
+  useEffect(() => {
+    pinsRef.current = pins;
+  }, [pins]);
   const vaultPins = useMemo(() => (rootPath ? (pins[rootPath] ?? NO_PINS) : NO_PINS), [pins, rootPath]);
+  const refreshVaultMetadata = useCallback(
+    async (vaultRoot: string) => {
+      if (!isTauri()) return;
+      try {
+        const legacy = pinsRef.current[vaultRoot] ?? [];
+        const syncedPins = await hydrateVaultPins(vaultRoot, legacy);
+        setStoredPins((stored) => setVaultPinsInStore(readPins(stored), vaultRoot, syncedPins));
+      } catch {
+        // Leave existing state intact if the vault was closed mid-flight.
+      }
+      await hydrateVaultDictionary();
+    },
+    [setStoredPins]
+  );
+
+  useEffect(() => {
+    if (!rootPath) return;
+    void refreshVaultMetadata(rootPath);
+  }, [rootPath, refreshVaultMetadata]);
+
   const togglePinned = useCallback(
     (path: string) => {
-      if (rootPath) setStoredPins((stored) => togglePin(readPins(stored), rootPath, path));
+      if (!rootPath) return;
+      const nextStore = togglePin(pinsRef.current, rootPath, path);
+      setStoredPins(nextStore);
+      const nextPaths = nextStore[rootPath] ?? [];
+      void persistVaultPins(nextPaths)
+        .then((canonical) => {
+          setStoredPins((stored) => setVaultPinsInStore(readPins(stored), rootPath, canonical));
+        })
+        .catch(() => {});
     },
     [rootPath, setStoredPins]
   );

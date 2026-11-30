@@ -87,8 +87,13 @@ pub(crate) fn apply_transparency(
 /// macOS webview, so printing goes through Tauri's. A plain `fn`, so it runs
 /// on the main thread, which is where the print panel has to be shown from.
 #[tauri::command]
-pub(crate) fn print_page(window: tauri::WebviewWindow) -> Result<(), String> {
-    window.print().map_err(|e| e.to_string())
+pub(crate) fn print_page(
+    #[allow(unused_variables)] window: tauri::WebviewWindow,
+) -> Result<(), String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    return window.print().map_err(|e| e.to_string());
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    Err("Printing is not supported on mobile".to_string())
 }
 
 #[tauri::command]

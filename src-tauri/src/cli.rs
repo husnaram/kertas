@@ -64,7 +64,7 @@ pub fn target_from_args(args: &[String], cwd: &Path) -> Option<OpenTarget> {
 
 /// The line the shim carries, which is how it is told apart from some other
 /// `kertas` that happens to be in the same place.
-#[cfg(unix)]
+#[cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))]
 const MARKER: &str = "# kertas command-line shim";
 #[cfg(windows)]
 const MARKER: &str = "rem kertas command-line shim";
@@ -80,7 +80,7 @@ pub struct CliStatus {
     pub path: String,
 }
 
-#[cfg(any(unix, windows))]
+#[cfg(all(any(unix, windows), not(any(target_os = "android", target_os = "ios"))))]
 mod shim {
     use super::*;
     use std::fs;
@@ -205,10 +205,10 @@ mod shim {
     }
 }
 
-#[cfg(any(unix, windows))]
+#[cfg(all(any(unix, windows), not(any(target_os = "android", target_os = "ios"))))]
 pub use shim::{install, status, uninstall};
 
-#[cfg(not(any(unix, windows)))]
+#[cfg(not(all(any(unix, windows), not(any(target_os = "android", target_os = "ios")))))]
 pub fn status(_home: &Path, _exe: &Path) -> CliStatus {
     CliStatus {
         supported: false,
@@ -217,12 +217,12 @@ pub fn status(_home: &Path, _exe: &Path) -> CliStatus {
     }
 }
 
-#[cfg(not(any(unix, windows)))]
+#[cfg(not(all(any(unix, windows), not(any(target_os = "android", target_os = "ios")))))]
 pub fn install(_home: &Path, _exe: &Path) -> Result<CliStatus, String> {
     Err("The command can't be installed on this platform yet".to_string())
 }
 
-#[cfg(not(any(unix, windows)))]
+#[cfg(not(all(any(unix, windows), not(any(target_os = "android", target_os = "ios")))))]
 pub fn uninstall(_home: &Path, _exe: &Path) -> Result<CliStatus, String> {
     Err("The command can't be installed on this platform yet".to_string())
 }

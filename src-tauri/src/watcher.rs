@@ -1,20 +1,16 @@
-use crate::launch::FILE_CHANGED_EVENT;
-use crate::search::announce_files;
-use crate::state::{changed_since_read, display_path, locked, vault_of};
-use notify::{RecursiveMode, Watcher};
 use std::path::Path;
-use tauri::Emitter;
 
-/// Watches the open folder and says so when a note in it changes.
-///
-/// Without this the app is the last to know. A `git pull`, a sync client or a
-/// second editor moves a note on disk, the tab still shows what was read
-/// minutes ago, and the first keystroke after that autosaves the stale buffer
-/// over the newer file.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) fn watch_vault<R: tauri::Runtime>(
     window: &tauri::WebviewWindow<R>,
     root: &Path,
 ) -> Result<(), String> {
+    use crate::launch::FILE_CHANGED_EVENT;
+    use crate::search::announce_files;
+    use crate::state::{changed_since_read, display_path, locked, vault_of};
+    use notify::{RecursiveMode, Watcher};
+    use tauri::Emitter;
+
     let handle = window.clone();
     let vault = vault_of(window);
     // Weak, because the vault owns this watcher: a callback holding the vault
@@ -66,5 +62,13 @@ pub(crate) fn watch_vault<R: tauri::Runtime>(
 
     // Replacing the old watcher drops it, which is how it stops watching.
     *locked(&vault.watcher) = Some(watcher);
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub(crate) fn watch_vault<R: tauri::Runtime>(
+    _window: &tauri::WebviewWindow<R>,
+    _root: &Path,
+) -> Result<(), String> {
     Ok(())
 }

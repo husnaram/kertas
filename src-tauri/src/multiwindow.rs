@@ -164,10 +164,13 @@ impl Recent {
 }
 
 /// Brings a window to the front.
-fn raise<R: Runtime>(window: &tauri::WebviewWindow<R>) {
-    let _ = window.unminimize();
-    let _ = window.show();
-    let _ = window.set_focus();
+fn raise<R: Runtime>(#[allow(unused_variables)] window: &tauri::WebviewWindow<R>) {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -214,35 +217,47 @@ pub(crate) fn usable_frame(frame: &Frame, screens: &[Screen]) -> bool {
     })
 }
 
-fn screens<R: Runtime>(app: &tauri::AppHandle<R>) -> Vec<Screen> {
-    app.available_monitors()
-        .unwrap_or_default()
-        .iter()
-        .map(|monitor| {
-            let scale = monitor.scale_factor();
-            Screen {
-                x: f64::from(monitor.position().x) / scale,
-                y: f64::from(monitor.position().y) / scale,
-                width: f64::from(monitor.size().width) / scale,
-                height: f64::from(monitor.size().height) / scale,
-            }
-        })
-        .collect()
+fn screens<R: Runtime>(#[allow(unused_variables)] app: &tauri::AppHandle<R>) -> Vec<Screen> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        app.available_monitors()
+            .unwrap_or_default()
+            .iter()
+            .map(|monitor| {
+                let scale = monitor.scale_factor();
+                Screen {
+                    x: f64::from(monitor.position().x) / scale,
+                    y: f64::from(monitor.position().y) / scale,
+                    width: f64::from(monitor.size().width) / scale,
+                    height: f64::from(monitor.size().height) / scale,
+                }
+            })
+            .collect()
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    Vec::new()
 }
 
-fn frame_of<R: Runtime>(window: &tauri::WebviewWindow<R>) -> Option<Frame> {
-    if window.is_minimized().unwrap_or(false) {
-        return None;
+fn frame_of<R: Runtime>(
+    #[allow(unused_variables)] window: &tauri::WebviewWindow<R>,
+) -> Option<Frame> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        if window.is_minimized().unwrap_or(false) {
+            return None;
+        }
+        let scale = window.scale_factor().ok()?;
+        let position = window.outer_position().ok()?.to_logical::<f64>(scale);
+        let size = window.outer_size().ok()?.to_logical::<f64>(scale);
+        Some(Frame {
+            x: position.x.round() as i32,
+            y: position.y.round() as i32,
+            width: size.width.round() as u32,
+            height: size.height.round() as u32,
+        })
     }
-    let scale = window.scale_factor().ok()?;
-    let position = window.outer_position().ok()?.to_logical::<f64>(scale);
-    let size = window.outer_size().ok()?.to_logical::<f64>(scale);
-    Some(Frame {
-        x: position.x.round() as i32,
-        y: position.y.round() as i32,
-        width: size.width.round() as u32,
-        height: size.height.round() as u32,
-    })
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    None
 }
 
 static NEXT_WINDOW: AtomicUsize = AtomicUsize::new(1);
@@ -304,6 +319,7 @@ pub(crate) fn open_window(
         app.state::<LaunchTarget>().queue(&label, target);
     }
 
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let beside = frame.or_else(|| {
         let focused = app
             .webview_windows()
@@ -316,8 +332,12 @@ pub(crate) fn open_window(
             ..at
         })
     });
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let _ = frame;
 
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_mut))]
     let mut builder = window_builder(app, &config)?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let Some(frame) = beside.filter(|frame| usable_frame(frame, &screens(app))) {
         builder = builder
             .position(f64::from(frame.x), f64::from(frame.y))
@@ -390,7 +410,10 @@ pub(crate) fn raise_recent(app: &tauri::AppHandle) {
 /// any other window closes. Off macOS, where a hidden window has no Dock to
 /// come back from, the main window stays.
 #[tauri::command]
-pub(crate) fn close_or_hide_window(window: tauri::WebviewWindow) -> Result<(), String> {
+pub(crate) fn close_or_hide_window(
+    #[allow(unused_variables)] window: tauri::WebviewWindow,
+) -> Result<(), String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if window.label() != MAIN_WINDOW {
         return window.close().map_err(|e| e.to_string());
     }
@@ -739,6 +762,7 @@ pub(crate) fn restore_windows(app: &tauri::AppHandle, launched: Option<&OpenTarg
                 single: false,
             },
         );
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if let (Some(frame), Some(window)) = (first.frame, app.get_webview_window(MAIN_WINDOW)) {
             if usable_frame(&frame, &screens(app)) {
                 let _ = window.set_size(tauri::LogicalSize::new(frame.width, frame.height));
@@ -747,21 +771,23 @@ pub(crate) fn restore_windows(app: &tauri::AppHandle, launched: Option<&OpenTarg
         }
     }
 
-    if others.is_empty() {
-        return;
-    }
-    let app = app.clone();
-    std::thread::spawn(move || {
-        for window in others {
-            let target = OpenTarget {
-                kind: "folder",
-                path: window.root,
-                vault: None,
-                single: false,
-            };
-            if let Err(error) = open_window(&app, Some(target), window.frame) {
-                log::warn!("could not bring a window back: {}", error);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let _ = others;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if !others.is_empty() {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            for window in others {
+                let target = OpenTarget {
+                    kind: "folder",
+                    path: window.root,
+                    vault: None,
+                    single: false,
+                };
+                if let Err(error) = open_window(&app, Some(target), window.frame) {
+                    log::warn!("could not bring a window back: {}", error);
+                }
             }
-        }
-    });
+        });
+    }
 }

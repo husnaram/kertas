@@ -84,6 +84,7 @@ pub(crate) async fn rename_entry(
         })?;
         follow_move(&vault, &old, &new_path);
         crate::tags::follow_tag_move(&vault, &old, &new_path);
+        crate::vault_meta::follow_pin_move(&vault, &old, &new_path);
         note_changes(&window, &[&old, &new_path]);
         let moved_to = display_path(&vault, &new_path)
             .to_string_lossy()
@@ -114,6 +115,7 @@ pub(crate) async fn move_entry(
         })?;
         follow_move(&vault, &old, &new_path);
         crate::tags::follow_tag_move(&vault, &old, &new_path);
+        crate::vault_meta::follow_pin_move(&vault, &old, &new_path);
         note_changes(&window, &[&old, &new_path]);
         let moved_to = display_path(&vault, &new_path)
             .to_string_lossy()
@@ -255,9 +257,19 @@ pub(crate) async fn delete_entry(window: tauri::WebviewWindow, path: String) -> 
         if p.starts_with(&trash) {
             // Already inside `.trash`: send permanently to OS Trash / Recycle Bin.
             let parent = p.parent().map(Path::to_path_buf);
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             trashing().delete(&p).map_err(|error| error.to_string())?;
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            {
+                if p.is_dir() {
+                    fs::remove_dir_all(&p).map_err(|error| error.to_string())?;
+                } else {
+                    fs::remove_file(&p).map_err(|error| error.to_string())?;
+                }
+            }
             prune_empty_trash_parents(parent.as_deref(), &trash);
             crate::tags::remove_tags_under(&vault, &p);
+            crate::vault_meta::remove_pins_under(&vault, &p);
             note_changes(&window, &[&p]);
             return Ok(());
         }
@@ -274,6 +286,7 @@ pub(crate) async fn delete_entry(window: tauri::WebviewWindow, path: String) -> 
         let dest = rename_into_unused(&p, &dest_parent, &name)?;
         follow_move(&vault, &p, &dest);
         crate::tags::follow_tag_move(&vault, &p, &dest);
+        crate::vault_meta::follow_pin_move(&vault, &p, &dest);
         note_changes(&window, &[&p, &dest]);
         Ok(())
     })
@@ -521,7 +534,7 @@ pub(crate) fn warm_trash() {
 }
 
 /// Everywhere else the default asks for nothing and is the right one.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "android", target_os = "ios")))]
 pub(crate) fn trashing() -> trash::TrashContext {
     trash::TrashContext::default()
 }

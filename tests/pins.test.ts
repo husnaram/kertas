@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { forgetPins, movePins, readPins, togglePin } from "../src/lib/pins";
+import { forgetPins, movePins, readPins, setVaultPinsInStore, togglePin } from "../src/lib/pins";
 
 describe("readPins", () => {
   test("keeps lists of paths per vault and drops anything else", () => {
@@ -42,5 +42,17 @@ describe("movePins and forgetPins", () => {
   test("deleting a note or its folder unpins it", () => {
     expect(forgetPins({ "/v": ["/v/a.md", "/v/dir/b.md"] }, "/v/dir")).toEqual({ "/v": ["/v/a.md"] });
     expect(forgetPins({ "/v": ["/v/a.md"] }, "/v/a.md")).toEqual({});
+  });
+});
+
+describe("setVaultPinsInStore", () => {
+  test("replaces pins for a vault and drops empty vaults", () => {
+    const start = { "/v": ["/v/a.md"], "/other": ["/other/x.md"] };
+    expect(setVaultPinsInStore(start, "/v", ["/v/a.md"])).toBe(start);
+    expect(setVaultPinsInStore(start, "/v", ["/v/b.md", "/v/b.md"])).toEqual({
+      "/v": ["/v/b.md"],
+      "/other": ["/other/x.md"],
+    });
+    expect(setVaultPinsInStore(start, "/v", [])).toEqual({ "/other": ["/other/x.md"] });
   });
 });
