@@ -46,7 +46,21 @@ http-range = "0.1"
 tauri-utils = "2"
 # `oneshot`, so a command waiting on a file dialog yields its thread rather
 # than parking it for as long as the dialog is open - see `wait_for_picker`.
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["sync", "time"] }
+# Multi-device sync engine: direct S3/R2 & WebDAV HTTP client + zero-knowledge E2EE.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+chacha20poly1305 = "0.10"
+argon2 = "0.5"
+hmac = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+quick-xml = "0.38"
+rand = "0.8"
+time = { version = "0.3", features = ["formatting", "parsing"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
 log = "0.4"
 tauri-plugin-log = "2"
 
@@ -87,6 +101,9 @@ windows-sys = { version = "0.61", features = [
 # what one opens is not what the other sees. Test builds only, and not on
 # Windows: a test executable there has no application manifest, and with the
 # webview linked in it fails to start (STATUS_ENTRYPOINT_NOT_FOUND).
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+
 [target.'cfg(not(windows))'.dev-dependencies]
 tauri = { version = "2", features = ["test"] }
 

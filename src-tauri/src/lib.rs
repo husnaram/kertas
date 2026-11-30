@@ -15,6 +15,7 @@ mod recovery;
 mod search;
 mod slow;
 mod state;
+mod sync;
 mod tags;
 mod tasks;
 mod titles;
@@ -62,6 +63,7 @@ pub fn run() {
         .manage(multiwindow::Quit::default())
         .manage(multiwindow::ShuttingDown::default())
         .manage(state::LaunchTarget::default())
+        .manage(sync::SyncManager::default())
         // A note's images and video, served against the open folder rather
         // than against a list of every folder ever opened.
         .register_asynchronous_uri_scheme_protocol(
@@ -213,7 +215,16 @@ pub fn run() {
             window::set_transparency,
             window::print_page,
             menu::set_close_tab_shortcut,
-            typst_math::render_typst_math
+            typst_math::render_typst_math,
+            sync::sync_get_config,
+            sync::sync_save_config,
+            sync::sync_disconnect,
+            sync::sync_get_status,
+            sync::sync_test_connection,
+            sync::sync_now,
+            sync::sync_export_pairing,
+            sync::sync_import_pairing,
+            sync::sync_connect_remote_vault
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
