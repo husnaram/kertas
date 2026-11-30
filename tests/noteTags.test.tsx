@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { createRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import NoteHeaderBar from "../src/components/NoteHeaderBar";
+import SidePane from "../src/components/SidePane";
 import {
   addTagToMarkdown,
   extractLegacyFrontmatterTags,
@@ -115,9 +117,45 @@ describe("NoteHeaderBar", () => {
 
     expect(html).toContain("Accounts");
     expect(html).not.toContain("Accounts.md");
+    expect(html).not.toContain("mx-auto");
     expect(html).toContain("#darling");
     expect(html).toContain("#gatot");
     expect(html).toContain('aria-label="Remove tag darling"');
+    expect(html).toContain('placeholder="Link tags, notes, files..."');
+  });
+
+  test("SidePane renders note title and tags header for side-opened notes", () => {
+    const html = renderToStaticMarkup(
+      <SidePane
+        path="/vault/SideNote.md"
+        rootPath="/vault"
+        hasConflict={false}
+        isMissing={false}
+        hasRecovered={false}
+        containerRef={createRef<HTMLDivElement>()}
+        tags={["urgent", "reading"]}
+        allTags={[]}
+        notes={["/vault/SideNote.md"]}
+        files={[]}
+        editorFontSize={15}
+        onAddTag={noop}
+        onRemoveTag={noop}
+        onSelectTag={noop}
+        onLinkNote={noop}
+        onLinkFile={noop}
+        onRenameNote={noop}
+        onContextMenu={noop}
+        onReload={noop}
+        onKeepMine={noop}
+        onDiscardMissing={noop}
+        onRestore={noop}
+        onDiscard={noop}
+      />
+    );
+
+    expect(html).toContain("SideNote");
+    expect(html).toContain("#urgent");
+    expect(html).toContain("#reading");
     expect(html).toContain('placeholder="Link tags, notes, files..."');
   });
 });

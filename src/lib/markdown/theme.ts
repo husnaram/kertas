@@ -69,7 +69,7 @@ const editorTheme = EditorView.theme(
       alignItems: "flex-start",
     },
 
-    /* The column itself: generous measure with moderate top padding and clean
+    /* The column itself: left-aligned measure with moderate top padding and clean
        bottom run-out so the line you are typing stays comfortable. */
     ".cm-content": {
       maxWidth: MEASURE,
@@ -77,7 +77,7 @@ const editorTheme = EditorView.theme(
       // re-wrapped on every frame of it - see `useSteadyColumn`.
       width: "var(--nuza-steady-column, 100%)",
       flexGrow: "var(--nuza-steady-grow, 1)",
-      margin: "0 auto",
+      margin: "0",
       padding: "1.5rem 0 30vh",
       lineHeight: LINE_HEIGHT,
       caretColor: ink.caret,

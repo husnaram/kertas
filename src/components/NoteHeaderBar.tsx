@@ -181,7 +181,7 @@ export default function NoteHeaderBar({
   return (
     <div className="shrink-0 select-none border-b border-[var(--sn-border)] px-[clamp(1rem,2.5vw,2rem)] pt-3.5 pb-2.5 print:hidden">
       <div
-        className="mx-auto w-full"
+        className="w-full"
         style={{
           maxWidth: "var(--nuza-measure, 64em)",
           fontSize: `${editorFontSize}px`,

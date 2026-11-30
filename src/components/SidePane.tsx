@@ -1,9 +1,12 @@
 import { Ref } from "react";
 import { fileNameOf } from "@/lib/media";
 import { openerFor } from "@/lib/openers";
+import type { TagEntry } from "@/lib/tagIndex";
+import type { FileEntry } from "@/lib/types";
 import ChangedOnDisk from "./ChangedOnDisk";
 import RecoveredEdits from "./RecoveredEdits";
 import ImageViewerPane from "./ImageViewerPane";
+import NoteHeaderBar from "./NoteHeaderBar";
 import PdfViewerPane from "./PdfViewerPane";
 
 interface SidePaneProps {
@@ -17,6 +20,18 @@ interface SidePaneProps {
   hasRecovered: boolean;
   /** CodeMirror mounts itself in here, as in the main pane. */
   containerRef: Ref<HTMLDivElement>;
+  tags: readonly string[];
+  allTags: readonly TagEntry[];
+  notes: readonly string[];
+  files: readonly FileEntry[];
+  editorFontSize: number;
+  zen?: boolean;
+  onAddTag: (tag: string) => void;
+  onRemoveTag: (tag: string) => void;
+  onSelectTag: (tag: string) => void;
+  onLinkNote: (path: string) => void;
+  onLinkFile: (path: string) => void;
+  onRenameNote?: (newName: string) => Promise<void> | void;
   onContextMenu: (event: React.MouseEvent) => void;
   onReload: () => void;
   onKeepMine: () => void;
@@ -38,6 +53,18 @@ export default function SidePane({
   isMissing,
   hasRecovered,
   containerRef,
+  tags,
+  allTags,
+  notes,
+  files,
+  editorFontSize,
+  zen = false,
+  onAddTag,
+  onRemoveTag,
+  onSelectTag,
+  onLinkNote,
+  onLinkFile,
+  onRenameNote,
   onContextMenu,
   onReload,
   onKeepMine,
@@ -72,6 +99,23 @@ export default function SidePane({
       )}
       {opener === "pdf" && (
         <PdfViewerPane path={path} rootPath={rootPath} activeNoteDir={activeNoteDir} compact />
+      )}
+      {isEditor && !zen && (
+        <NoteHeaderBar
+          currentFile={path}
+          rootPath={rootPath}
+          tags={tags}
+          allTags={allTags}
+          notes={notes}
+          files={files}
+          editorFontSize={editorFontSize}
+          onAddTag={onAddTag}
+          onRemoveTag={onRemoveTag}
+          onSelectTag={onSelectTag}
+          onLinkNote={onLinkNote}
+          onLinkFile={onLinkFile}
+          onRenameNote={onRenameNote}
+        />
       )}
       <div
         ref={containerRef}

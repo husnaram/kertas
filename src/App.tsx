@@ -402,45 +402,49 @@ function App() {
     () => mergeNoteTagsMap(scannedTagsIndex, noteTagsOverrides),
     [scannedTagsIndex, noteTagsOverrides]
   );
-  const currentNoteTags = useMemo(
-    () =>
-      currentFile ? (noteTagsOverrides.get(currentFile) ?? tagsIndex.byNote.get(currentFile) ?? []) : [],
-    [currentFile, noteTagsOverrides, tagsIndex]
+  const tagsFor = useCallback(
+    (path: string) => (path ? (noteTagsOverrides.get(path) ?? tagsIndex.byNote.get(path) ?? []) : []),
+    [noteTagsOverrides, tagsIndex]
   );
 
   // Migrate any legacy `tags:` YAML frontmatter cleanly into `.kertas/tags.json`
   // so editor content stays 100% separate from note tags.
   useEffect(() => {
-    if (!isEditorMain || !editorView || !rootPath || !currentFile || !isWithin(currentFile, rootPath)) {
-      return;
-    }
-    const text = editorView.state.doc.toString();
-    const legacy = extractLegacyFrontmatterTags(text);
-    if (!legacy) return;
+    const migrateViewTags = (file: string, view: EditorView | null) => {
+      if (!view || !rootPath || !file || !isWithin(file, rootPath)) return;
+      const opener = openerFor(file);
+      if (opener === "image" || opener === "pdf") return;
+      const text = view.state.doc.toString();
+      const legacy = extractLegacyFrontmatterTags(text);
+      if (!legacy) return;
 
-    const existing = tagsIndex.byNote.get(currentFile) ?? [];
-    const seen = new Set(existing.map((t) => t.toLowerCase()));
-    const merged = [...existing];
-    for (const tag of legacy.tags) {
-      if (!seen.has(tag.toLowerCase())) {
-        seen.add(tag.toLowerCase());
-        merged.push(tag);
+      const existing = tagsIndex.byNote.get(file) ?? [];
+      const seen = new Set(existing.map((t) => t.toLowerCase()));
+      const merged = [...existing];
+      for (const tag of legacy.tags) {
+        if (!seen.has(tag.toLowerCase())) {
+          seen.add(tag.toLowerCase());
+          merged.push(tag);
+        }
       }
-    }
 
-    const anchor = editorView.state.selection.main.anchor;
-    const delta = legacy.stripped.length - text.length;
-    const nextAnchor = Math.max(0, Math.min(legacy.stripped.length, anchor + delta));
-    editorView.dispatch({
-      changes: { from: 0, to: text.length, insert: legacy.stripped },
-      selection: { anchor: nextAnchor },
-    });
+      const anchor = view.state.selection.main.anchor;
+      const delta = legacy.stripped.length - text.length;
+      const nextAnchor = Math.max(0, Math.min(legacy.stripped.length, anchor + delta));
+      view.dispatch({
+        changes: { from: 0, to: text.length, insert: legacy.stripped },
+        selection: { anchor: nextAnchor },
+      });
 
-    setNoteTagsOverrides((prev) => new Map(prev).set(currentFile, merged));
-    void invoke<string[]>("set_note_tags", { path: currentFile, tags: merged })
-      .then(() => setTagScanRevision((rev) => rev + 1))
-      .catch((error) => report("Couldn't migrate note tags", error));
-  }, [isEditorMain, editorView, rootPath, currentFile, viewGeneration, tagsIndex]);
+      setNoteTagsOverrides((prev) => new Map(prev).set(file, merged));
+      void invoke<string[]>("set_note_tags", { path: file, tags: merged })
+        .then(() => setTagScanRevision((rev) => rev + 1))
+        .catch((error) => report("Couldn't migrate note tags", error));
+    };
+
+    if (isEditorMain) migrateViewTags(currentFile, editorView);
+    if (sideFile) migrateViewTags(sideFile, sideView);
+  }, [isEditorMain, editorView, sideView, rootPath, currentFile, sideFile, viewGeneration, tagsIndex]);
   const untaggedCount = useMemo(
     () => fileIndex.notes.filter((path) => !tagsIndex.byNote.has(path)).length,
     [fileIndex.notes, tagsIndex]
@@ -614,46 +618,57 @@ function App() {
     requestAnimationFrame(() => editorView?.focus());
   }, [editorView]);
 
-  const handleAddNoteTag = useCallback(
-    (rawTag: string) => {
-      if (!currentFile || !isEditorMain) return;
+  const addNoteTag = useCallback(
+    (path: string, rawTag: string) => {
+      if (!path) return;
+      const opener = openerFor(path);
+      if (opener === "image" || opener === "pdf") return;
       const tag = normalizeTagName(rawTag);
       if (!tag) return;
-      if (currentNoteTags.some((t) => t.toLowerCase() === tag.toLowerCase())) return;
+      const existing = tagsFor(path);
+      if (existing.some((t) => t.toLowerCase() === tag.toLowerCase())) return;
 
-      const nextTags = [...currentNoteTags, tag];
-      setNoteTagsOverrides((prev) => new Map(prev).set(currentFile, nextTags));
-      if (rootPath && isWithin(currentFile, rootPath)) {
-        void invoke<string[]>("set_note_tags", { path: currentFile, tags: nextTags })
+      const nextTags = [...existing, tag];
+      setNoteTagsOverrides((prev) => new Map(prev).set(path, nextTags));
+      if (rootPath && isWithin(path, rootPath)) {
+        void invoke<string[]>("set_note_tags", { path, tags: nextTags })
           .then((saved) => {
-            setNoteTagsOverrides((prev) => new Map(prev).set(currentFile, saved));
+            setNoteTagsOverrides((prev) => new Map(prev).set(path, saved));
             setTagScanRevision((rev) => rev + 1);
           })
           .catch((error) => report("Couldn't save tag", error));
       }
     },
-    [currentFile, isEditorMain, currentNoteTags, rootPath]
+    [tagsFor, rootPath]
   );
 
-  const handleRemoveNoteTag = useCallback(
-    (tag: string) => {
-      if (!currentFile || !isEditorMain) return;
+  const removeNoteTag = useCallback(
+    (path: string, tag: string) => {
+      if (!path) return;
+      const opener = openerFor(path);
+      if (opener === "image" || opener === "pdf") return;
+      const existing = tagsFor(path);
       const needle = tag.trim().replace(/^#+/, "").toLowerCase();
-      const nextTags = currentNoteTags.filter((t) => t.toLowerCase() !== needle);
-      if (nextTags.length === currentNoteTags.length) return;
+      const nextTags = existing.filter((t) => t.toLowerCase() !== needle);
+      if (nextTags.length === existing.length) return;
 
-      setNoteTagsOverrides((prev) => new Map(prev).set(currentFile, nextTags));
-      if (rootPath && isWithin(currentFile, rootPath)) {
-        void invoke<string[]>("set_note_tags", { path: currentFile, tags: nextTags })
+      setNoteTagsOverrides((prev) => new Map(prev).set(path, nextTags));
+      if (rootPath && isWithin(path, rootPath)) {
+        void invoke<string[]>("set_note_tags", { path, tags: nextTags })
           .then((saved) => {
-            setNoteTagsOverrides((prev) => new Map(prev).set(currentFile, saved));
+            setNoteTagsOverrides((prev) => new Map(prev).set(path, saved));
             setTagScanRevision((rev) => rev + 1);
           })
           .catch((error) => report("Couldn't remove tag", error));
       }
     },
-    [currentFile, isEditorMain, currentNoteTags, rootPath]
+    [tagsFor, rootPath]
   );
+
+  const selectTagFilter = useCallback((tag: string) => {
+    setScope({ kind: "tag", tag });
+    setIsSidebarOpen(true);
+  }, []);
 
   /**
    * Where the editor's own menu is open, if it is. It stands in for the
@@ -1480,17 +1495,14 @@ function App() {
                 <NoteHeaderBar
                   currentFile={currentFile}
                   rootPath={rootPath}
-                  tags={currentNoteTags}
+                  tags={tagsFor(currentFile)}
                   allTags={tagsIndex.tags}
                   notes={fileIndex.notes}
                   files={fileIndex.files}
                   editorFontSize={editorFontSize}
-                  onAddTag={handleAddNoteTag}
-                  onRemoveTag={handleRemoveNoteTag}
-                  onSelectTag={(tag) => {
-                    setScope({ kind: "tag", tag });
-                    setIsSidebarOpen(true);
-                  }}
+                  onAddTag={(tag) => addNoteTag(currentFile, tag)}
+                  onRemoveTag={(tag) => removeNoteTag(currentFile, tag)}
+                  onSelectTag={selectTagFilter}
                   onLinkNote={(path) => linkToNote(path, editorView)}
                   onLinkFile={(path) => insertAttachmentIntoView(path, editorView)}
                   onRenameNote={
@@ -1543,6 +1555,22 @@ function App() {
                 onDiscardMissing={() => void discardMissing(sideFile)}
                 hasRecovered={recovered.has(sideFile)}
                 containerRef={sideContainer}
+                tags={tagsFor(sideFile)}
+                allTags={tagsIndex.tags}
+                notes={fileIndex.notes}
+                files={fileIndex.files}
+                editorFontSize={editorFontSize}
+                zen={zen}
+                onAddTag={(tag) => addNoteTag(sideFile, tag)}
+                onRemoveTag={(tag) => removeNoteTag(sideFile, tag)}
+                onSelectTag={selectTagFilter}
+                onLinkNote={(path) => linkToNote(path, sideView)}
+                onLinkFile={(path) => insertAttachmentIntoView(path, sideView)}
+                onRenameNote={
+                  rootPath && isWithin(sideFile, rootPath)
+                    ? (newName) => renameEntry(sideFile, newName)
+                    : undefined
+                }
                 onContextMenu={(event) => openEditorMenu(event, sideView)}
                 onReload={() => void reloadFromDisk(sideFile)}
                 onKeepMine={() => void keepMine(sideFile)}

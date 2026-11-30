@@ -188,14 +188,13 @@ function gutterTheme() {
   );
 
   return EditorView.theme({
-    /* No panel of its own: the numbers sit on the page like the text does.
-       The gutter and the column are centred together, so the gap between
-       them stays the same however wide the window is. */
+    /* No panel of its own: the numbers sit on the left beside the prose column
+       with a fixed gap before the text. */
     ".cm-gutters": {
       backgroundColor: "transparent",
       border: "none",
       color: "var(--nuza-muted)",
-      marginLeft: "auto",
+      marginLeft: "0",
       paddingRight: "1.75rem",
     },
     ".cm-gutters ~ .cm-content": {
