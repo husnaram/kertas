@@ -6,7 +6,9 @@ use hmac::{Hmac, Mac};
 use percent_encoding::percent_decode_str;
 use quick_xml::events::Event;
 use quick_xml::Reader;
-use reqwest::header::{HeaderMap, AUTHORIZATION, CONTENT_TYPE, DATE, ETAG, LAST_MODIFIED};
+use reqwest::header::{
+    HeaderMap, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, DATE, ETAG, LAST_MODIFIED,
+};
 use reqwest::{Client, Method, StatusCode};
 use sha2::Sha256;
 use std::collections::{HashSet, VecDeque};
@@ -284,14 +286,14 @@ impl S3Backend {
         Ok((full_base, host_header, encoded_uri))
     }
 
-    async fn send_signed(
+    fn build_signed_request(
         &self,
         method: Method,
         object_key: Option<&str>,
         query: &[(&str, &str)],
         body: Vec<u8>,
         content_type: Option<&str>,
-    ) -> Result<reqwest::Response, SyncError> {
+    ) -> Result<reqwest::Request, SyncError> {
         let (full_base, host, canonical_uri) = self.build_request_target(object_key)?;
         let now = OffsetDateTime::now_utc();
         let signed = sign_s3_request(
@@ -312,6 +314,8 @@ impl S3Backend {
             format!("{full_base}?{}", signed.canonical_query)
         };
 
+        let body_len = body.len();
+        let has_payload = method == Method::PUT || body_len > 0;
         let mut req = self
             .client
             .request(method, &url)
@@ -321,10 +325,24 @@ impl S3Backend {
         if let Some(ct) = content_type {
             req = req.header(CONTENT_TYPE, ct);
         }
-        if !body.is_empty() {
-            req = req.body(body);
+        // S3 and Cloudflare R2 reject PUT without Content-Length (HTTP 411 Length Required),
+        // including 0-byte objects such as newly created empty notes.
+        if has_payload {
+            req = req.header(CONTENT_LENGTH, body_len).body(body);
         }
-        req.send().await.map_err(map_reqwest_error)
+        req.build().map_err(map_reqwest_error)
+    }
+
+    async fn send_signed(
+        &self,
+        method: Method,
+        object_key: Option<&str>,
+        query: &[(&str, &str)],
+        body: Vec<u8>,
+        content_type: Option<&str>,
+    ) -> Result<reqwest::Response, SyncError> {
+        let req = self.build_signed_request(method, object_key, query, body, content_type)?;
+        self.client.execute(req).await.map_err(map_reqwest_error)
     }
 }
 
@@ -1077,6 +1095,10 @@ fn content_type_for_key(key: &str) -> &'static str {
     let lower = key.to_ascii_lowercase();
     if lower.ends_with(".md") {
         "text/markdown; charset=utf-8"
+    } else if lower.ends_with(".typ") {
+        "text/plain; charset=utf-8"
+    } else if lower.ends_with(".csv") {
+        "text/csv; charset=utf-8"
     } else if lower.ends_with(".json") {
         "application/json"
     } else if lower.ends_with(".png") {
@@ -1174,5 +1196,68 @@ mod tests {
         assert_eq!(parsed.files[0].size, 128);
         assert_eq!(parsed.files[0].etag.as_deref(), Some("etag-9"));
         assert!(parsed.files[0].last_modified_ms.is_some());
+    }
+
+    #[tokio::test]
+    async fn put_sends_explicit_content_length_even_for_empty_body() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let backend = S3Backend::new(
+            build_http_client().unwrap(),
+            S3Config {
+                endpoint: format!("http://{addr}"),
+                region: "auto".to_string(),
+                bucket: "kertas-bucket".to_string(),
+                access_key_id: "AKIAEXAMPLE".to_string(),
+                secret_access_key: "secret".to_string(),
+                prefix: "vault-1".to_string(),
+                path_style: true,
+            },
+        )
+        .unwrap();
+
+        let built_empty = backend
+            .build_signed_request(
+                Method::PUT,
+                Some("vault-1/empty.md"),
+                &[],
+                Vec::new(),
+                Some("text/markdown; charset=utf-8"),
+            )
+            .unwrap();
+        assert_eq!(
+            built_empty
+                .headers()
+                .get(CONTENT_LENGTH)
+                .and_then(|v| v.to_str().ok()),
+            Some("0")
+        );
+
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).unwrap();
+            let req_text = String::from_utf8_lossy(&buf[..n]).to_string();
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\nETag: \"empty-etag\"\r\nContent-Length: 0\r\n\r\n");
+            req_text
+        });
+
+        let etag = backend.put("empty.md", Vec::new()).await.unwrap();
+        assert_eq!(etag.as_deref(), Some("empty-etag"));
+
+        let wire = handle.join().unwrap().to_ascii_lowercase();
+        assert!(wire.starts_with("put /kertas-bucket/vault-1/empty.md "));
+        assert!(
+            wire.contains("\r\ncontent-length: 0\r\n"),
+            "expected Content-Length: 0 in request headers, got:\n{wire}"
+        );
     }
 }

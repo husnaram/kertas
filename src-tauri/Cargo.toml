@@ -30,6 +30,7 @@ tauri-plugin-dialog = "2"
 ttf-parser = "0.25"
 typst = "0.15"
 typst-layout = "0.15"
+typst-pdf = "0.15"
 typst-svg = "0.15"
 typst-assets = { version = "0.15", features = ["fonts"] }
 # Notes are written to a temporary file and renamed over the target, so a

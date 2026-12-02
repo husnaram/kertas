@@ -1,4 +1,6 @@
 import { Ref } from "react";
+import { Extension } from "@codemirror/state";
+import { noteKindOf } from "@/lib/fileIndex";
 import { fileNameOf } from "@/lib/media";
 import { openerFor } from "@/lib/openers";
 import type { TagEntry } from "@/lib/tagIndex";
@@ -8,6 +10,8 @@ import RecoveredEdits from "./RecoveredEdits";
 import ImageViewerPane from "./ImageViewerPane";
 import NoteHeaderBar from "./NoteHeaderBar";
 import PdfViewerPane from "./PdfViewerPane";
+import SpreadsheetPane from "./SpreadsheetPane";
+import TypstPane from "./TypstPane";
 
 interface SidePaneProps {
   /** The note or attachment in the split. */
@@ -20,12 +24,16 @@ interface SidePaneProps {
   hasRecovered: boolean;
   /** CodeMirror mounts itself in here, as in the main pane. */
   containerRef: Ref<HTMLDivElement>;
+  textContents: ReadonlyMap<string, string>;
+  typstPreferences: Extension;
+  vimOwnedKeys?: string;
   tags: readonly string[];
   allTags: readonly TagEntry[];
   notes: readonly string[];
   files: readonly FileEntry[];
   editorFontSize: number;
   zen?: boolean;
+  onChangeTextDoc: (path: string, nextContent: string) => void;
   onAddTag: (tag: string) => void;
   onRemoveTag: (tag: string) => void;
   onSelectTag: (tag: string) => void;
@@ -53,12 +61,16 @@ export default function SidePane({
   isMissing,
   hasRecovered,
   containerRef,
+  textContents,
+  typstPreferences,
+  vimOwnedKeys,
   tags,
   allTags,
   notes,
   files,
   editorFontSize,
   zen = false,
+  onChangeTextDoc,
   onAddTag,
   onRemoveTag,
   onSelectTag,
@@ -75,6 +87,8 @@ export default function SidePane({
   const name = fileNameOf(path);
   const opener = openerFor(path);
   const isEditor = opener !== "image" && opener !== "pdf";
+  const noteKind = noteKindOf(path);
+  const isMarkdown = isEditor && noteKind === "markdown";
 
   return (
     <section
@@ -117,10 +131,29 @@ export default function SidePane({
           onRenameNote={onRenameNote}
         />
       )}
+      {isEditor && noteKind === "spreadsheet" && (
+        <SpreadsheetPane
+          path={path}
+          content={textContents.get(path) ?? ""}
+          onChange={onChangeTextDoc}
+          compact
+        />
+      )}
+      {isEditor && noteKind === "typst" && (
+        <TypstPane
+          path={path}
+          rootPath={rootPath}
+          content={textContents.get(path) ?? ""}
+          preferences={typstPreferences}
+          vimOwnedKeys={vimOwnedKeys}
+          compact
+          onChange={onChangeTextDoc}
+        />
+      )}
       <div
         ref={containerRef}
         onContextMenu={onContextMenu}
-        className={isEditor ? "min-h-0 flex-1" : "hidden"}
+        className={isMarkdown ? "min-h-0 flex-1" : "hidden"}
       />
     </section>
   );

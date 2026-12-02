@@ -11,6 +11,8 @@ import Sidebar, { SidebarHandle } from "./components/Sidebar";
 import NotesListPane, { type NotesListHandle } from "./components/NotesListPane";
 import ImageViewerPane from "./components/ImageViewerPane";
 import PdfViewerPane from "./components/PdfViewerPane";
+import SpreadsheetPane from "./components/SpreadsheetPane";
+import TypstPane from "./components/TypstPane";
 import SettingsModal, { type SettingsSection } from "./components/SettingsModal";
 import SyncConnectModal from "./components/SyncConnectModal";
 import FileSearchPalette from "./components/FileSearchPalette";
@@ -35,7 +37,7 @@ import { zenFocus } from "./lib/markdown/zen";
 import { formatBinding } from "./lib/keybinding";
 import { KEYMAP_ACTIONS, type KeymapAction } from "./lib/keymaps";
 import type { ToggleSetting } from "./lib/settingsSearch";
-import { useVimMode } from "./hooks/useVimMode";
+import { type VimEscapeMode, isVimEscapeMode, useVimMode } from "./hooks/useVimMode";
 import { useVaults } from "./hooks/useVaults";
 import { useAppearance } from "./hooks/useAppearance";
 import { usePersistedState } from "./hooks/usePersistedState";
@@ -66,7 +68,7 @@ import { useNotePreviews } from "./hooks/useNotePreviews";
 import { useTags } from "./hooks/useTags";
 import { isVaultAttachment, type NavScope } from "./lib/noteScope";
 import { extractLegacyFrontmatterTags, mergeNoteTagsMap, normalizeTagName } from "./lib/noteTags";
-import { NOTE_PATTERN } from "./lib/fileIndex";
+import { isMarkdownNote, NOTE_PATTERN, NoteKind, noteKindOf } from "./lib/fileIndex";
 import { openerFor } from "./lib/openers";
 import { joinPath } from "./lib/fileTree";
 import { DEFAULT_VIM_BAR, type VimBarStyle, vimBarColors } from "./lib/vimBar";
@@ -151,6 +153,8 @@ function App() {
   // taking app should assume about whoever just opened it.
   const [autoSave, setAutoSave] = usePersistedState("autoSave", true);
   const [vimEnabled, setVimEnabled] = usePersistedState("vimEnabled", false);
+  const [storedVimEscape, setVimEscape] = usePersistedState<VimEscapeMode>("vimEscape", "none");
+  const vimEscape: VimEscapeMode = isVimEscapeMode(storedVimEscape) ? storedVimEscape : "none";
   const [vimBar, setVimBar] = usePersistedState<VimBarStyle>("vimBar", DEFAULT_VIM_BAR);
   const vimBarPalette = useMemo(() => vimBarColors(vimBar), [vimBar]);
   const [showLineNumbers, setShowLineNumbers] = usePersistedState("showLineNumbers", false);
@@ -205,7 +209,7 @@ function App() {
     applyTypography(document.documentElement, { contentWidth, lineHeight });
   }, [contentWidth, lineHeight]);
 
-  const { module: vimModule, extension: vimExtension } = useVimMode(vimEnabled);
+  const { module: vimModule, extension: vimExtension } = useVimMode(vimEnabled, vimEscape);
   const { vaults, remember: rememberVault, rename: renameVault, forget: forgetVault } = useVaults();
   // The Dock icon's menu lists these on macOS; elsewhere the call does nothing.
   useEffect(() => {
@@ -322,6 +326,11 @@ function App() {
     ]
   );
 
+  const typstPreferences = useMemo(
+    () => [...(vimExtension ? [vimExtension] : []), editorFontTheme, tabSizeExtension(tabSize)],
+    [vimExtension, editorFontTheme, tabSize]
+  );
+
   const {
     editorContainer,
     editorView,
@@ -373,6 +382,8 @@ function App() {
     createFile,
     createNote,
     createFolder,
+    textContents,
+    updateTextDocument,
     renameEntry,
     duplicateEntry,
     copyEntry,
@@ -423,7 +434,11 @@ function App() {
 
   const hasActiveFile = currentFile !== "";
   const currentOpener = openerFor(currentFile);
+  const currentNoteKind = noteKindOf(currentFile);
   const isEditorMain = hasActiveFile && currentOpener !== "image" && currentOpener !== "pdf";
+  const isMarkdownMain = isEditorMain && currentNoteKind === "markdown";
+  const isSpreadsheetMain = isEditorMain && currentNoteKind === "spreadsheet";
+  const isTypstMain = isEditorMain && currentNoteKind === "typst";
 
   const [tagScanRevision, setTagScanRevision] = useState(0);
 
@@ -447,7 +462,7 @@ function App() {
   // so editor content stays 100% separate from note tags.
   useEffect(() => {
     const migrateViewTags = (file: string, view: EditorView | null) => {
-      if (!view || !rootPath || !file || !isWithin(file, rootPath)) return;
+      if (!view || !rootPath || !file || !isWithin(file, rootPath) || !isMarkdownNote(file)) return;
       const opener = openerFor(file);
       if (opener === "image" || opener === "pdf") return;
       const text = view.state.doc.toString();
@@ -699,8 +714,8 @@ function App() {
   }, [openPaths, renamingTabPath, sideFile]);
 
   const handleCreateNote = useCallback(
-    async (folder?: string | null) => {
-      const created = await createNote(folder);
+    async (folder?: string | null, kind: NoteKind = "markdown") => {
+      const created = await createNote(folder, kind);
       if (created && created !== UNTITLED_FILE) {
         setRenamingTabPath(created);
       }
@@ -1308,8 +1323,8 @@ function App() {
   // Every action with a handler, for the palette: by its name, with its
   // shortcut. Not the palette itself, which is already open.
   const paletteCommands = useMemo<PaletteCommand[]>(
-    () =>
-      KEYMAP_ACTIONS.flatMap((action) => {
+    () => [
+      ...KEYMAP_ACTIONS.flatMap((action) => {
         const run = (keymapHandlers as Partial<Record<KeymapAction, () => void>>)[action.id];
         if (!run || action.id === "quick-settings") return [];
         const binding = keymapBindings[action.id];
@@ -1323,7 +1338,22 @@ function App() {
           },
         ];
       }),
-    [keymapHandlers, keymapBindings]
+      {
+        id: "new-spreadsheet",
+        title: "New Spreadsheet",
+        description: "Create a simple spreadsheet (.sheet.json) in the active folder",
+        shortcut: "",
+        run: () => void handleCreateNote(sidebarRef.current?.newNoteFolder(), "spreadsheet"),
+      },
+      {
+        id: "new-typst",
+        title: "New Typst Document",
+        description: "Create a Typst code document (.typ) with live PDF preview",
+        shortcut: "",
+        run: () => void handleCreateNote(sidebarRef.current?.newNoteFolder(), "typst"),
+      },
+    ],
+    [keymapHandlers, keymapBindings, handleCreateNote]
   );
 
   /** Does what an action's keys would, for something on screen that offers it. */
@@ -1597,13 +1627,13 @@ function App() {
                   }}
                   onOpenInWindow={(path) => void openInNewWindow(path)}
                   onTogglePin={togglePinned}
-                  onCreateNote={(dir) => {
-                    void handleCreateNote(dir);
+                  onCreateNote={(dir, kind) => {
+                    void handleCreateNote(dir, kind);
                     dismissDrawerIfOverlay();
                   }}
                   onAttachImages={() => void insertImagesFromPicker()}
                   onAttachFiles={attachFiles}
-                  onInsertAttachment={isEditorMain ? (path) => insertAttachmentIntoView(path) : undefined}
+                  onInsertAttachment={isMarkdownMain ? (path) => insertAttachmentIntoView(path) : undefined}
                   onRename={renameEntry}
                   onDuplicate={duplicateEntry}
                   onDelete={deleteEntry}
@@ -1762,11 +1792,29 @@ function App() {
                 />
               )}
 
+              {isSpreadsheetMain && (
+                <SpreadsheetPane
+                  path={currentFile}
+                  content={textContents.get(currentFile) ?? ""}
+                  onChange={updateTextDocument}
+                />
+              )}
+              {isTypstMain && (
+                <TypstPane
+                  path={currentFile}
+                  rootPath={rootPath}
+                  content={textContents.get(currentFile) ?? ""}
+                  preferences={typstPreferences}
+                  vimOwnedKeys={vimEnabled ? VIM_OWNED_KEYS : undefined}
+                  onChange={updateTextDocument}
+                />
+              )}
+
               <div
                 ref={editorContainer}
                 data-own-keys={vimEnabled ? VIM_OWNED_KEYS : undefined}
                 onContextMenu={(event) => openEditorMenu(event, editorView)}
-                className={isEditorMain ? "flex-1 min-h-0 print:h-auto" : "hidden"}
+                className={isMarkdownMain ? "flex-1 min-h-0 print:h-auto" : "hidden"}
               />
 
               {hasActiveFile && (
@@ -1776,10 +1824,10 @@ function App() {
                   onDrop={(path) => void openToSide(path)}
                 />
               )}
-              {isEditorMain && sectionGuides && !zen && (
+              {isMarkdownMain && sectionGuides && !zen && (
                 <SectionGuides outline={outline} onJump={onJumpToHeading} />
               )}
-              {isEditorMain && (
+              {isMarkdownMain && (
                 <GettingStarted
                   onScratch={draftPaths.has(currentFile)}
                   hasVault={!!rootPath}
@@ -1795,7 +1843,7 @@ function App() {
                 path={sideFile}
                 rootPath={rootPath}
                 activeNoteDir={
-                  isEditorMain && rootPath && isWithin(currentFile, rootPath)
+                  isMarkdownMain && rootPath && isWithin(currentFile, rootPath)
                     ? directoryOf(currentFile)
                     : undefined
                 }
@@ -1804,6 +1852,10 @@ function App() {
                 onDiscardMissing={() => void discardMissing(sideFile)}
                 hasRecovered={recovered.has(sideFile)}
                 containerRef={sideContainer}
+                textContents={textContents}
+                typstPreferences={typstPreferences}
+                vimOwnedKeys={vimEnabled ? VIM_OWNED_KEYS : undefined}
+                onChangeTextDoc={updateTextDocument}
                 tags={tagsFor(sideFile)}
                 allTags={tagsIndex.tags}
                 notes={fileIndex.notes}
@@ -1948,6 +2000,8 @@ function App() {
         setAutoSave={setAutoSave}
         vimEnabled={vimEnabled}
         setVimEnabled={setVimEnabled}
+        vimEscape={vimEscape}
+        setVimEscape={setVimEscape}
         vimBar={vimBar}
         setVimBar={setVimBar}
         showLineNumbers={showLineNumbers}

@@ -1,7 +1,10 @@
 import { memo, Ref, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
   ArrowUpDown,
+  ChevronDown,
   CircleSlash,
+  FileCode2,
+  FileText,
   Folder,
   Hash,
   ImagePlus,
@@ -12,6 +15,7 @@ import {
   Regex,
   RotateCcw,
   Search,
+  Table2,
   Trash2,
   X,
 } from "lucide-react";
@@ -21,8 +25,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useContentSearch } from "@/hooks/useContentSearch";
 import { endDrag, setDraggedEntry } from "@/lib/dragSource";
 import { copyText } from "@/lib/clipboard";
-import { nameProblem } from "@/lib/entryName";
-import { NOTE_PATTERN } from "@/lib/fileIndex";
+import { nameProblem, preserveNoteExtension, renameInputValue } from "@/lib/entryName";
+import { NOTE_PATTERN, NoteKind } from "@/lib/fileIndex";
 import { fileNameOf, relativePath } from "@/lib/media";
 import {
   ListEntryItem,
@@ -64,7 +68,7 @@ interface NotesListPaneProps {
   onOpenToSide: (path: string) => void;
   onOpenInWindow: (path: string) => void;
   onTogglePin: (path: string) => void;
-  onCreateNote: (folder?: string | null) => void;
+  onCreateNote: (folder?: string | null, kind?: NoteKind) => void;
   onAttachImages?: () => void;
   onAttachFiles: (directory: string, files: File[]) => Promise<void> | void;
   onInsertAttachment?: (path: string) => void;
@@ -132,6 +136,7 @@ function NotesListPane({
   const [storedSort, setSort] = usePersistedState<NoteListSort>("notesListSort", "modified");
   const [sortReversed, setSortReversed] = usePersistedState("notesListSortReversed", false);
   const [sortMenu, setSortMenu] = useState<{ x: number; y: number } | null>(null);
+  const [newMenu, setNewMenu] = useState<{ x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; item: ListEntryItem } | null>(null);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ListEntryItem | "empty-trash" | null>(null);
@@ -434,22 +439,44 @@ function NotesListPane({
               </button>
             )}
             {!inTrash && (
-              <button
-                type="button"
-                data-tauri-drag-region="false"
-                onClick={() =>
-                  onCreateNote(scope.kind === "folder" && !inAttachments ? scope.path : undefined)
-                }
-                title="New Note"
-                aria-label="New Note"
-                className="flex h-7 w-7 compact:h-6 compact:w-6 cursor-pointer items-center justify-center rounded-full shadow-2xs transition hover:brightness-110"
-                style={{
-                  backgroundColor: "var(--nuza-accent)",
-                  color: "var(--sn-accent-contrast)",
-                }}
-              >
-                <Plus size={15} strokeWidth={2.4} />
-              </button>
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  data-tauri-drag-region="false"
+                  onClick={() =>
+                    onCreateNote(
+                      scope.kind === "folder" && !inAttachments ? scope.path : undefined,
+                      "markdown"
+                    )
+                  }
+                  title="New Note"
+                  aria-label="New Note"
+                  className="flex h-7 w-7 compact:h-6 compact:w-6 cursor-pointer items-center justify-center rounded-l-full shadow-2xs transition hover:brightness-110"
+                  style={{
+                    backgroundColor: "var(--nuza-accent)",
+                    color: "var(--sn-accent-contrast)",
+                  }}
+                >
+                  <Plus size={15} strokeWidth={2.4} />
+                </button>
+                <button
+                  type="button"
+                  data-tauri-drag-region="false"
+                  onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setNewMenu({ x: rect.left, y: rect.bottom + 4 });
+                  }}
+                  title="Choose note type"
+                  aria-label="Choose note type"
+                  className="flex h-7 w-4 compact:h-6 cursor-pointer items-center justify-center rounded-r-full border-l border-black/20 shadow-2xs transition hover:brightness-110"
+                  style={{
+                    backgroundColor: "var(--nuza-accent)",
+                    color: "var(--sn-accent-contrast)",
+                  }}
+                >
+                  <ChevronDown size={11} strokeWidth={2.4} />
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -585,6 +612,15 @@ function NotesListPane({
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   {item.kind === "attachment" && <FileIcon name={item.name} />}
+                  {item.kind === "note" && item.noteKind === "markdown" && (
+                    <FileText size={14} className="shrink-0 text-zinc-400" aria-label="Markdown note" />
+                  )}
+                  {item.kind === "note" && item.noteKind === "spreadsheet" && (
+                    <Table2 size={14} className="shrink-0 text-emerald-400/90" aria-label="Spreadsheet" />
+                  )}
+                  {item.kind === "note" && item.noteKind === "typst" && (
+                    <FileCode2 size={14} className="shrink-0 text-sky-400/90" aria-label="Typst document" />
+                  )}
                   {item.kind === "note" && item.pinned && (
                     <button
                       type="button"
@@ -605,9 +641,12 @@ function NotesListPane({
                   {isRenaming ? (
                     <div className="min-w-0 flex-1" onClick={(e) => e.stopPropagation()}>
                       <InlineInput
-                        initialValue={item.name}
-                        validate={nameProblem}
-                        onSubmit={(name) => void submitRename(item.path, name)}
+                        initialValue={renameInputValue(item.name)}
+                        selectAll={item.kind === "note"}
+                        validate={(name) => nameProblem(preserveNoteExtension(name, item.name))}
+                        onSubmit={(name) =>
+                          void submitRename(item.path, preserveNoteExtension(name, item.name))
+                        }
                         onCancel={() => setRenamingPath(null)}
                         className="sn-input w-full px-1.5 py-0.5 text-xs"
                       />
@@ -690,6 +729,34 @@ function NotesListPane({
             })),
           ]}
           onClose={() => setSortMenu(null)}
+        />
+      )}
+
+      {newMenu && (
+        <ContextMenu
+          x={newMenu.x}
+          y={newMenu.y}
+          items={[
+            {
+              label: "Markdown Note (.md)",
+              onClick: () =>
+                onCreateNote(scope.kind === "folder" && !inAttachments ? scope.path : undefined, "markdown"),
+            },
+            {
+              label: "Simple Spreadsheet (.sheet.json)",
+              onClick: () =>
+                onCreateNote(
+                  scope.kind === "folder" && !inAttachments ? scope.path : undefined,
+                  "spreadsheet"
+                ),
+            },
+            {
+              label: "Typst Document (.typ)",
+              onClick: () =>
+                onCreateNote(scope.kind === "folder" && !inAttachments ? scope.path : undefined, "typst"),
+            },
+          ]}
+          onClose={() => setNewMenu(null)}
         />
       )}
 

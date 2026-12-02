@@ -78,13 +78,45 @@ export function nameProblem(name: string): string | null {
   return null;
 }
 
+import { NOTE_PATTERN, type NoteKind } from "./fileIndex";
+
+const DEFAULT_EXT: Record<NoteKind, string> = {
+  markdown: ".md",
+  spreadsheet: ".sheet.json",
+  typst: ".typ",
+};
+
 /**
- * `name` as a note's file name: given `.md` unless it already ends in an
- * extension. An extension has a letter in it, so `v1.2` and `Dr. Who` become
- * notes, and `data.csv` is left as it was asked for.
+ * `name` as a note's file name: given its type extension unless it already
+ * ends in an extension. An extension has a letter in it, so `v1.2` and `Dr. Who`
+ * become notes, and `data.csv` is left as it was asked for.
  */
-export function withNoteExtension(name: string): string {
-  return /\.(?=[a-z0-9]*[a-z])[a-z0-9]{1,6}$/i.test(name) ? name : `${name}.md`;
+export function withNoteExtension(name: string, kind: NoteKind = "markdown"): string {
+  if (kind === "spreadsheet" && /\.(?:sheet\.json|csv)$/i.test(name)) return name;
+  if (kind === "typst" && /\.typ$/i.test(name)) return name;
+  return /\.(?=[a-z0-9]*[a-z])[a-z0-9]{1,6}$/i.test(name) ? name : `${name}${DEFAULT_EXT[kind]}`;
+}
+
+/**
+ * Value shown in rename inputs: strips any note extension so users only edit
+ * the title/stem and cannot accidentally delete or change the file extension.
+ */
+export function renameInputValue(name: string): string {
+  return NOTE_PATTERN.test(name) ? name.replace(NOTE_PATTERN, "") : name;
+}
+
+/**
+ * Re-attaches a note's original extension during rename so a `.md`, `.typ`,
+ * `.sheet.json`, or `.csv` note always keeps its type and extension.
+ * Non-note files and folders keep whatever name the user gave.
+ */
+export function preserveNoteExtension(draft: string, originalName: string): string {
+  const trimmed = draft.trim();
+  if (!trimmed) return "";
+  const extMatch = originalName.match(NOTE_PATTERN);
+  if (!extMatch) return trimmed;
+  const ext = extMatch[0];
+  return trimmed.toLowerCase().endsWith(ext.toLowerCase()) ? trimmed : `${trimmed}${ext}`;
 }
 
 /**

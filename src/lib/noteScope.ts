@@ -1,4 +1,4 @@
-import { NOTE_PATTERN } from "./fileIndex";
+import { NOTE_PATTERN, NoteKind, noteKindOf } from "./fileIndex";
 import { MEDIA_FOLDER, fileNameOf, relativePath } from "./media";
 import { parentOf } from "./fileTree";
 import { openerFor } from "./openers";
@@ -33,6 +33,7 @@ export interface NotePreview {
 
 export interface ListEntryItem {
   kind: "note" | "attachment";
+  noteKind: NoteKind;
   path: string;
   name: string;
   title: string;
@@ -149,6 +150,7 @@ export function buildListItems(params: {
 
     items.push({
       kind: isNote ? "note" : "attachment",
+      noteKind: noteKindOf(entry.name),
       path: entry.path,
       name: entry.name,
       title,

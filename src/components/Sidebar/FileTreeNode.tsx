@@ -8,7 +8,8 @@ import {
   useIsDragged,
   useIsDragOver,
 } from "@/lib/dragSource";
-import { nameProblem, newEntryProblem } from "@/lib/entryName";
+import { nameProblem, newEntryProblem, preserveNoteExtension, renameInputValue } from "@/lib/entryName";
+import { NOTE_PATTERN } from "@/lib/fileIndex";
 import { hasUnavailable, parentOf } from "@/lib/fileTree";
 import { movableInto } from "@/lib/treeSelection";
 import { FileIcon } from "@/lib/utils";
@@ -344,10 +345,11 @@ function FileTreeNode({ entry }: { entry: FileEntry }) {
         <FileIcon name={entry.name} />
         {isRenaming ? (
           <InlineInput
-            initialValue={entry.name}
-            onSubmit={(value) => submitRename(entry.path, value)}
+            initialValue={renameInputValue(entry.name)}
+            selectAll={NOTE_PATTERN.test(entry.name)}
+            onSubmit={(value) => submitRename(entry.path, preserveNoteExtension(value, entry.name))}
             onCancel={cancelRename}
-            validate={nameProblem}
+            validate={(value) => nameProblem(preserveNoteExtension(value, entry.name))}
             className="sn-input min-w-0 flex-1 px-1.5 py-0.5 text-[13px]"
           />
         ) : (

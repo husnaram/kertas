@@ -9,9 +9,24 @@ import { FileEntry } from "./types";
  * this instead.
  */
 
-export const NOTE_PATTERN = /\.md$/i;
+export type NoteKind = "markdown" | "spreadsheet" | "typst";
 
-/** The paths of the markdown notes in a list of files. */
+export const MARKDOWN_PATTERN = /\.md$/i;
+export const TYPST_PATTERN = /\.typ$/i;
+export const SPREADSHEET_PATTERN = /\.(?:sheet\.json|csv)$/i;
+export const NOTE_PATTERN = /\.(?:md|typ|csv|sheet\.json)$/i;
+
+export function noteKindOf(pathOrName: string): NoteKind {
+  if (TYPST_PATTERN.test(pathOrName)) return "typst";
+  if (SPREADSHEET_PATTERN.test(pathOrName)) return "spreadsheet";
+  return "markdown";
+}
+
+export function isMarkdownNote(pathOrName: string): boolean {
+  return MARKDOWN_PATTERN.test(pathOrName);
+}
+
+/** The paths of the notes in a list of files. */
 export function notePaths(files: FileEntry[]) {
   return files.filter((file) => NOTE_PATTERN.test(file.name)).map((file) => file.path);
 }

@@ -6,6 +6,7 @@ export default function InlineInput({
   onSubmit,
   onCancel,
   validate,
+  selectAll = false,
   className,
 }: {
   initialValue?: string;
@@ -17,6 +18,7 @@ export default function InlineInput({
    * switcher, where the value is only a label, passes nothing.
    */
   validate?: (value: string) => string | null;
+  selectAll?: boolean;
   className?: string;
 }) {
   const [value, setValue] = useState(initialValue);
@@ -28,9 +30,9 @@ export default function InlineInput({
     const input = inputRef.current;
     if (!input) return;
     input.focus();
-    // Pre-select the basename (excluding extension) so renaming a file
-    // doesn't force the user to retype ".md" etc.
-    const dotIndex = initialValue.lastIndexOf(".");
+    // Pre-select the basename (excluding extension) for files that still show
+    // an extension in the input, or select everything when already stripped.
+    const dotIndex = selectAll ? -1 : initialValue.lastIndexOf(".");
     if (dotIndex > 0) {
       input.setSelectionRange(0, dotIndex);
     } else {

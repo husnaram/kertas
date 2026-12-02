@@ -27,7 +27,14 @@ pub struct NotePreview {
 
 /// The title in `text`, the note at `path`, if it has one.
 pub fn title_in(path: &str, text: &str) -> Vec<NoteTitle> {
-    title_of(text)
+    let found = if crate::index::is_typst_note(path) {
+        typst_title_of(text)
+    } else if crate::index::is_spreadsheet_note(path) {
+        None
+    } else {
+        title_of(text)
+    };
+    found
         .map(|title| NoteTitle {
             path: path.to_string(),
             title,
@@ -42,6 +49,24 @@ pub(crate) fn preview_for(
     modified: Option<u64>,
     created: Option<u64>,
 ) -> NotePreview {
+    if crate::index::is_typst_note(path) {
+        return NotePreview {
+            path: path.to_string(),
+            title: typst_title_of(text),
+            snippet: typst_preview_of(text),
+            modified,
+            created,
+        };
+    }
+    if crate::index::is_spreadsheet_note(path) {
+        return NotePreview {
+            path: path.to_string(),
+            title: None,
+            snippet: String::new(),
+            modified,
+            created,
+        };
+    }
     NotePreview {
         path: path.to_string(),
         title: title_of(text),
@@ -49,6 +74,41 @@ pub(crate) fn preview_for(
         modified,
         created,
     }
+}
+
+fn typst_title_of(text: &str) -> Option<String> {
+    for line in text.lines().take(TITLE_SEARCH_LINES) {
+        let trimmed = line.trim_start();
+        if let Some(heading) = trimmed.strip_prefix("= ") {
+            let clean = heading.trim();
+            if !clean.is_empty() {
+                return Some(clean.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn typst_preview_of(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines().take(60) {
+        let trimmed = line.trim();
+        if trimmed.is_empty()
+            || trimmed.starts_with('#')
+            || trimmed.starts_with("//")
+            || trimmed.starts_with("= ")
+        {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(trimmed);
+        if out.chars().count() >= 140 {
+            break;
+        }
+    }
+    out.chars().take(140).collect()
 }
 
 fn strip_inline_markdown(line: &str) -> String {

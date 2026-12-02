@@ -4,6 +4,7 @@ import CommandLineSetting from "./CommandLineSetting";
 import SettingRow from "./SettingRow";
 import Segmented from "./Segmented";
 import { TAB_SIZES, type TabSize } from "@/lib/tabSize";
+import { VIM_ESCAPE_CHOICES, type VimEscapeMode } from "@/hooks/useVimMode";
 import ColorField from "./ColorField";
 import {
   VIM_BAR_PRESETS,
@@ -21,6 +22,8 @@ interface GeneralSettingsProps {
   setAutoSave: (enabled: boolean) => void;
   vimEnabled: boolean;
   setVimEnabled: (enabled: boolean) => void;
+  vimEscape: VimEscapeMode;
+  setVimEscape: (mode: VimEscapeMode) => void;
   vimBar: VimBarStyle;
   setVimBar: (style: VimBarStyle) => void;
   /** The accent and the ink as they are now, for the colours that follow them. */
@@ -110,6 +113,8 @@ export default function GeneralSettings({
   setAutoSave,
   vimEnabled,
   setVimEnabled,
+  vimEscape,
+  setVimEscape,
   vimBar,
   setVimBar,
   windowColors,
@@ -141,7 +146,22 @@ export default function GeneralSettings({
       <SettingRow title="Vim Mode" description="Enable Vim keybindings for the editor">
         <Switch checked={vimEnabled} onCheckedChange={setVimEnabled} />
       </SettingRow>
-      {vimEnabled && <VimBarSettings style={vimBar} onChange={setVimBar} windowColors={windowColors} />}
+      {vimEnabled && (
+        <>
+          <SettingRow
+            title="Insert Mode Escape"
+            description="Key sequence to exit Vim insert mode in addition to Esc and Ctrl+["
+          >
+            <Segmented
+              label="Insert mode escape"
+              choices={VIM_ESCAPE_CHOICES}
+              value={vimEscape}
+              onChange={setVimEscape}
+            />
+          </SettingRow>
+          <VimBarSettings style={vimBar} onChange={setVimBar} windowColors={windowColors} />
+        </>
+      )}
       <SettingRow title="Line Numbers" description="Show line numbers in the editor gutter">
         <Switch checked={showLineNumbers} onCheckedChange={setShowLineNumbers} />
       </SettingRow>

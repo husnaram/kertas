@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { useExitAnimation } from "@/hooks/useExitAnimation";
 import { nameProblem, withNoteExtension } from "@/lib/entryName";
+import { noteKindOf } from "@/lib/fileIndex";
 
 interface NameNoteDialogProps {
   /** The draft being saved, and the name offered for it; null when nothing is. */
@@ -34,7 +35,7 @@ export default function NameNoteDialog({ naming, onSave, onCancel }: NameNoteDia
   function submit() {
     if (!naming) return;
     const wanted = name.trim();
-    const complaint = nameProblem(withNoteExtension(wanted));
+    const complaint = nameProblem(withNoteExtension(wanted, noteKindOf(naming.path)));
     if (complaint) {
       setProblem(complaint);
       return;
@@ -89,7 +90,7 @@ export default function NameNoteDialog({ naming, onSave, onCancel }: NameNoteDia
             className="sn-input w-full px-2.5 py-1.5 text-sm"
           />
           <p className={cn("mt-1.5 min-h-4 text-xs", problem ? "text-red-400" : "text-zinc-500")}>
-            {problem ?? (name.trim() ? withNoteExtension(name.trim()) : "")}
+            {problem ?? (name.trim() ? withNoteExtension(name.trim(), noteKindOf(asking.current.path)) : "")}
           </p>
           <div className="mt-3 flex justify-end gap-2">
             <button type="button" onClick={onCancel} className="sn-btn-secondary">

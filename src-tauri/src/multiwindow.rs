@@ -510,8 +510,9 @@ pub(crate) async fn open_single_note_window(
     tauri::async_runtime::spawn_blocking(move || {
         let resolved = Path::new(&path).canonicalize().map_err(|e| e.to_string())?;
         let is_note = resolved
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("md"));
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(crate::index::is_note);
         if !resolved.is_file() || !is_note {
             return Err("That is not a note to open".to_string());
         }

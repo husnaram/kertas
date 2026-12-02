@@ -7,6 +7,39 @@ import { report } from "@/lib/notices";
 
 type VimModule = typeof import("@replit/codemirror-vim");
 
+export type VimEscapeMode = "none" | "jk" | "kj" | "both";
+
+export const VIM_ESCAPE_CHOICES: { id: VimEscapeMode; label: string }[] = [
+  { id: "none", label: "Esc only" },
+  { id: "jk", label: "jk" },
+  { id: "kj", label: "kj" },
+  { id: "both", label: "jk + kj" },
+];
+
+export function isVimEscapeMode(value: unknown): value is VimEscapeMode {
+  return value === "none" || value === "jk" || value === "kj" || value === "both";
+}
+
+/**
+ * Configures two-key insert-mode escape chords (`jk`, `kj`, or both) on the
+ * Vim keymap so users can leave insert mode without reaching for `Esc`.
+ */
+export function applyVimInsertEscape(vim: VimModule, escapeMode: VimEscapeMode) {
+  for (const seq of ["jk", "kj"] as const) {
+    try {
+      vim.Vim.unmap(seq, "insert");
+    } catch {
+      // Sequence was not mapped yet.
+    }
+  }
+  if (escapeMode === "jk" || escapeMode === "both") {
+    vim.Vim.map("jk", "<Esc>", "insert");
+  }
+  if (escapeMode === "kj" || escapeMode === "both") {
+    vim.Vim.map("kj", "<Esc>", "insert");
+  }
+}
+
 /**
  * Control and `[` as Escape, which is what Vim has always made of it.
  *
@@ -59,7 +92,7 @@ function openLinesLikeEnter(vim: VimModule) {
  * throw away Vim's own state every time the editor reconfigures, which is to
  * say on every font change.
  */
-export function useVimMode(enabled: boolean) {
+export function useVimMode(enabled: boolean, escapeMode: VimEscapeMode = "none") {
   const [module, setModule] = useState<VimModule | null>(null);
   const extension = useRef<Extension | null>(null);
 
@@ -80,6 +113,11 @@ export function useVimMode(enabled: boolean) {
       active = false;
     };
   }, [enabled, module]);
+
+  useEffect(() => {
+    if (!enabled || !module) return;
+    applyVimInsertEscape(module, escapeMode);
+  }, [enabled, module, escapeMode]);
 
   return { module, extension: enabled ? extension.current : null };
 }

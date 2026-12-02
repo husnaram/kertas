@@ -132,12 +132,16 @@ pub fn is_syncable_rel_path(rel: &str) -> bool {
     if parts[0] == "attachments" {
         return true;
     }
+    let lower = rel.to_ascii_lowercase();
+    if lower.ends_with(".sheet.json") {
+        return true;
+    }
     let ext = rel
         .rsplit('.')
         .next()
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
-    ext == "md" || ATTACHMENT_EXTS.contains(&ext.as_str())
+    matches!(ext.as_str(), "md" | "typ" | "csv") || ATTACHMENT_EXTS.contains(&ext.as_str())
 }
 
 pub fn sanitize_rel_path(raw: &str) -> Option<String> {

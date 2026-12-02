@@ -14,6 +14,7 @@ pub(crate) async fn create_file(
     window: tauri::WebviewWindow,
     parent_path: String,
     name: String,
+    content: Option<String>,
 ) -> Result<(), String> {
     off_thread(move || {
         let vault = vault_of(&window);
@@ -24,7 +25,7 @@ pub(crate) async fn create_file(
         // statement about a moment that has passed by the time the file is
         // made, and `File::create` truncates whatever it finds. Together those
         // are a note emptied by someone else creating it first.
-        fs::OpenOptions::new()
+        let mut file = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&path)
@@ -32,6 +33,10 @@ pub(crate) async fn create_file(
                 true => format!("\"{}\" already exists", name),
                 false => error.to_string(),
             })?;
+        if let Some(initial) = content.filter(|text| !text.is_empty()) {
+            std::io::Write::write_all(&mut file, initial.as_bytes())
+                .map_err(|error| error.to_string())?;
+        }
         note_changes(&window, &[&path]);
         Ok(())
     })
@@ -180,8 +185,11 @@ fn trash_root(vault: &Vault) -> Result<(PathBuf, PathBuf), String> {
     Ok((root, trash))
 }
 
-fn rename_into_unused(from: &Path, target_dir: &Path, name: &str) -> Result<PathBuf, String> {
-    fs::create_dir_all(target_dir).map_err(|e| e.to_string())?;
+fn split_stem_extension(name: &str) -> (String, String) {
+    if name.to_ascii_lowercase().ends_with(".sheet.json") && name.len() > ".sheet.json".len() {
+        let split = name.len() - ".sheet.json".len();
+        return (name[..split].to_string(), name[split..].to_string());
+    }
     let stem = Path::new(name)
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -190,6 +198,12 @@ fn rename_into_unused(from: &Path, target_dir: &Path, name: &str) -> Result<Path
         .extension()
         .map(|e| format!(".{}", e.to_string_lossy()))
         .unwrap_or_default();
+    (stem, extension)
+}
+
+fn rename_into_unused(from: &Path, target_dir: &Path, name: &str) -> Result<PathBuf, String> {
+    fs::create_dir_all(target_dir).map_err(|e| e.to_string())?;
+    let (stem, extension) = split_stem_extension(name);
 
     for n in 0..10_000 {
         let candidate = match n {
@@ -704,14 +718,7 @@ pub(crate) fn create_unused_with(
     name: &str,
     mut create: impl FnMut(&Path) -> std::io::Result<fs::File>,
 ) -> Result<(fs::File, PathBuf), String> {
-    let stem = Path::new(name)
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let extension = Path::new(name)
-        .extension()
-        .map(|e| format!(".{}", e.to_string_lossy()))
-        .unwrap_or_default();
+    let (stem, extension) = split_stem_extension(name);
 
     for n in 0..10_000 {
         let candidate = match n {
@@ -1247,10 +1254,11 @@ pub(crate) fn note_path(path: &str) -> Result<PathBuf, String> {
     if Path::new(trimmed).is_absolute() {
         return Err(refused());
     }
-    if !relative
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
-    {
+    let is_known_note = relative
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(crate::index::is_note);
+    if !is_known_note {
         relative.set_extension(match relative.extension() {
             Some(extension) => format!("{}.md", extension.to_string_lossy()),
             None => "md".to_string(),

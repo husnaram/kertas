@@ -20,6 +20,7 @@ mod tags;
 mod tasks;
 mod titles;
 mod tree;
+mod typst_doc;
 mod typst_math;
 mod vault_meta;
 mod watcher;
@@ -216,6 +217,8 @@ pub fn run() {
             window::print_page,
             menu::set_close_tab_shortcut,
             typst_math::render_typst_math,
+            typst_doc::compile_typst_pdf,
+            typst_doc::export_typst_pdf,
             sync::sync_get_config,
             sync::sync_save_config,
             sync::sync_disconnect,

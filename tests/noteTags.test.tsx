@@ -158,4 +158,46 @@ describe("NoteHeaderBar", () => {
     expect(html).toContain("#reading");
     expect(html).toContain('placeholder="Link tags, notes, files..."');
   });
+
+  test("NoteHeaderBar hides .typ and .sheet.json extensions from the note title", () => {
+    const typstHtml = renderToStaticMarkup(
+      <NoteHeaderBar
+        currentFile="/vault/Laporan.typ"
+        rootPath="/vault"
+        tags={[]}
+        allTags={[]}
+        notes={["/vault/Laporan.typ"]}
+        files={[]}
+        editorFontSize={15}
+        onAddTag={noop}
+        onRemoveTag={noop}
+        onSelectTag={noop}
+        onLinkNote={noop}
+        onLinkFile={noop}
+        onRenameNote={noop}
+      />
+    );
+    expect(typstHtml).toContain("Laporan");
+    expect(typstHtml).not.toContain("Laporan.typ");
+
+    const sheetHtml = renderToStaticMarkup(
+      <NoteHeaderBar
+        currentFile="/vault/Anggaran.sheet.json"
+        rootPath="/vault"
+        tags={[]}
+        allTags={[]}
+        notes={["/vault/Anggaran.sheet.json"]}
+        files={[]}
+        editorFontSize={15}
+        onAddTag={noop}
+        onRemoveTag={noop}
+        onSelectTag={noop}
+        onLinkNote={noop}
+        onLinkFile={noop}
+        onRenameNote={noop}
+      />
+    );
+    expect(sheetHtml).toContain("Anggaran");
+    expect(sheetHtml).not.toContain("Anggaran.sheet.json");
+  });
 });

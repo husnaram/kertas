@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Columns2,
   Copy,
+  Download,
   ExternalLink,
   Maximize2,
   ZoomIn,
@@ -21,6 +22,11 @@ interface PdfViewerPaneProps {
   activeNoteDir?: string;
   compact?: boolean;
   onOpenToSide?: (path: string) => void;
+  /** In-memory PDF bytes (used for live Typst preview without reading from disk). */
+  pdfBytes?: Uint8Array | null;
+  compiling?: boolean;
+  compileError?: string | null;
+  onExportPdf?: () => void;
 }
 
 const MIN_SCALE = 0.4;
@@ -121,22 +127,33 @@ function PdfPageCanvas({
 }
 
 /**
- * Lazy-loaded PDF.js viewer pane inside Column 3 or the split view. Reads
- * bytes through the vault-guarded `read_file_bytes` IPC command so strict CSP
- * (`script-src 'self'`, zero remote workers) holds across all platforms.
+ * Lazy-loaded PDF.js viewer pane inside Column 3, split view, or live Typst
+ * preview. Reads bytes either from `pdfBytes` in memory or via the
+ * vault-guarded `read_file_bytes` IPC command.
  */
 export default function PdfViewerPane(props: PdfViewerPaneProps) {
   return <PdfViewerBody key={props.path} {...props} />;
 }
 
-function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenToSide }: PdfViewerPaneProps) {
+function PdfViewerBody({
+  path,
+  rootPath,
+  activeNoteDir,
+  compact = false,
+  onOpenToSide,
+  pdfBytes,
+  compiling = false,
+  compileError = null,
+  onExportPdf,
+}: PdfViewerPaneProps) {
+  const isLivePreview = pdfBytes !== undefined;
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [zoom, setZoom] = useState<number | "fit">("fit");
   const [pageNaturalWidth, setPageNaturalWidth] = useState(0);
   const [availableWidth, setAvailableWidth] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isLivePreview);
   const [error, setError] = useState<string | null>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
 
@@ -168,18 +185,25 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
   }, []);
 
   useEffect(() => {
+    if (isLivePreview && !pdfBytes) {
+      return;
+    }
+
     let active = true;
     let loadedDoc: PDFDocumentProxy | null = null;
+    const prevScrollTop = scrollerRef.current?.scrollTop ?? 0;
 
     void (async () => {
       try {
-        const [pdfjs, buffer] = await Promise.all([
-          loadPdfJs(),
-          invoke<ArrayBuffer>("read_file_bytes", { path }),
-        ]);
+        const [pdfjs, rawBytes] = isLivePreview
+          ? [await loadPdfJs(), new Uint8Array(pdfBytes!)]
+          : await Promise.all([
+              loadPdfJs(),
+              invoke<ArrayBuffer>("read_file_bytes", { path }).then((buf) => new Uint8Array(buf)),
+            ]);
         if (!active) return;
 
-        const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buffer) });
+        const loadingTask = pdfjs.getDocument({ data: rawBytes });
         const pdf = await loadingTask.promise;
         if (!active) {
           void pdf.destroy();
@@ -192,9 +216,19 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
           return;
         }
         setPageNaturalWidth(firstPage.getViewport({ scale: 1 }).width);
-        setDoc(pdf);
+        setDoc((prev) => {
+          if (prev && prev !== pdf) void prev.destroy();
+          return pdf;
+        });
         setNumPages(pdf.numPages);
+        setCurrentPage((prev) => Math.min(pdf.numPages, Math.max(1, prev)));
+        setError(null);
         setLoading(false);
+        if (isLivePreview && prevScrollTop > 0) {
+          requestAnimationFrame(() => {
+            if (scrollerRef.current) scrollerRef.current.scrollTop = prevScrollTop;
+          });
+        }
       } catch (err) {
         if (!active) return;
         setError(err instanceof Error ? err.message : String(err));
@@ -204,9 +238,18 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
 
     return () => {
       active = false;
-      if (loadedDoc) void loadedDoc.destroy();
+      if (loadedDoc && isLivePreview === false) void loadedDoc.destroy();
     };
-  }, [path]);
+  }, [path, isLivePreview, pdfBytes]);
+
+  useEffect(() => {
+    return () => {
+      setDoc((prev) => {
+        if (prev) void prev.destroy();
+        return null;
+      });
+    };
+  }, []);
 
   const name = fileNameOf(path);
   const fitScale =
@@ -297,40 +340,66 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
           >
             <Maximize2 size={13} />
           </button>
-          <span className="mx-0.5 h-3.5 w-px bg-[var(--sn-border)]" />
-          <button
-            type="button"
-            onClick={copyMarkdownLink}
-            title="Copy Markdown PDF link"
-            className="sn-icon-btn px-1.5 py-0.5 text-[11px]"
-          >
-            <Copy size={12} />
-            <span className="hidden sm:inline">Copy Link</span>
-          </button>
-          {onOpenToSide && (
-            <button
-              type="button"
-              onClick={() => onOpenToSide(path)}
-              title="Open to the side"
-              className="sn-icon-btn p-1"
-            >
-              <Columns2 size={13} />
-            </button>
+
+          {onExportPdf && (
+            <>
+              <span className="mx-0.5 h-3.5 w-px bg-[var(--sn-border)]" />
+              <button
+                type="button"
+                onClick={onExportPdf}
+                title="Export PDF"
+                className="sn-icon-btn px-1.5 py-0.5 text-[11px]"
+              >
+                <Download size={12} />
+                <span className="hidden sm:inline">Export PDF</span>
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            onClick={() =>
-              void invoke("open_with_system", { path }).catch((err) =>
-                report("Couldn't open PDF in system app", err)
-              )
-            }
-            title="Open in OS PDF app"
-            className="sn-icon-btn p-1"
-          >
-            <ExternalLink size={13} />
-          </button>
+
+          {!isLivePreview && (
+            <>
+              <span className="mx-0.5 h-3.5 w-px bg-[var(--sn-border)]" />
+              <button
+                type="button"
+                onClick={copyMarkdownLink}
+                title="Copy Markdown PDF link"
+                className="sn-icon-btn px-1.5 py-0.5 text-[11px]"
+              >
+                <Copy size={12} />
+                <span className="hidden sm:inline">Copy Link</span>
+              </button>
+              {onOpenToSide && (
+                <button
+                  type="button"
+                  onClick={() => onOpenToSide(path)}
+                  title="Open to the side"
+                  className="sn-icon-btn p-1"
+                >
+                  <Columns2 size={13} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  void invoke("open_with_system", { path }).catch((err) =>
+                    report("Couldn't open PDF in system app", err)
+                  )
+                }
+                title="Open in OS PDF app"
+                className="sn-icon-btn p-1"
+              >
+                <ExternalLink size={13} />
+              </button>
+            </>
+          )}
         </div>
       </div>
+
+      {compileError && (
+        <div className="shrink-0 border-b border-red-500/35 bg-red-950/45 px-3 py-2 font-mono text-[11px] whitespace-pre-wrap text-red-200">
+          {compileError}
+        </div>
+      )}
 
       <div
         ref={scrollerRef}
@@ -341,7 +410,9 @@ function PdfViewerBody({ path, rootPath, activeNoteDir, compact = false, onOpenT
         }}
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-3 sm:p-6"
       >
-        {loading && <p className="m-auto text-sm text-zinc-500">Loading PDF…</p>}
+        {(loading || (isLivePreview && compiling && !doc && !compileError)) && (
+          <p className="m-auto text-sm text-zinc-500">{isLivePreview ? "Compiling PDF…" : "Loading PDF…"}</p>
+        )}
         {error && <p className="m-auto text-sm text-red-400">Couldn't render PDF: {error}</p>}
         {doc &&
           Array.from({ length: numPages }, (_, idx) => idx + 1).map((pageNumber) => (

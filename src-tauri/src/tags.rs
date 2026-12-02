@@ -399,6 +399,9 @@ fn is_indented(line: &str) -> bool {
 
 /// Every `#tag` in `text`, in the order written.
 pub fn tags_in(from: &str, text: &str) -> Vec<TagRef> {
+    if !crate::index::is_markdown_note(from) {
+        return Vec::new();
+    }
     let lines: Vec<&str> = text.lines().collect();
     let mut found = match frontmatter_close(&lines) {
         Some(closing) => frontmatter_tags(from, &lines, closing),

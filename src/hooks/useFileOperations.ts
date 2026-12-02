@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -21,7 +21,8 @@ import { dropOwnWrites, isOwnWrite, noteOwnWrite, type OwnWrites } from "@/lib/o
 import { readScratch, writeScratch } from "@/lib/scratch";
 import { TITLE_PROMPT, withoutUntouchedPrompt } from "@/lib/titlePrompt";
 import { nameFromHeading, withNoteExtension } from "@/lib/entryName";
-import { NOTE_PATTERN } from "@/lib/fileIndex";
+import { NoteKind, isMarkdownNote, noteKindOf } from "@/lib/fileIndex";
+import { stripNoteExt } from "@/lib/noteScope";
 import { EMPTY_SESSION, readSession, tabsToRestore, writeSession } from "@/lib/session";
 import { ATTACHMENT_EVENT, announceAttachment, fileNameOf, writeMedia } from "@/lib/media";
 import { isWithin, rewritePath } from "@/lib/path";
@@ -31,12 +32,13 @@ import { OpenTarget, planOpen } from "@/lib/launchTarget";
 import { jumpToHeading } from "@/lib/markdown/headings";
 import { LOCAL_FILE_EVENT } from "@/lib/markdown";
 import { isNotText, openerFor } from "@/lib/openers";
-import { untitledName } from "@/lib/noteName";
+import { initialContentForKind, untitledName } from "@/lib/noteName";
 import { EMPTY_TRAIL, Trail, forgetPlaces, leave, renamePlaces, step } from "@/lib/navigation";
 import { directoryOf } from "@/lib/markdown/sources";
 import { WIKI_LINK_EVENT, WikiLinkRequest, resolveWikiLink } from "@/lib/markdown/wikiLinks";
 import { useDocuments } from "./useDocuments";
 import { useFileIndex } from "./useFileIndex";
+import { useTextDocuments } from "./useTextDocuments";
 
 /** The scratch note: the untitled document there is to write in with no vault open. */
 export const UNTITLED_FILE = "untitled.md";
@@ -177,19 +179,19 @@ export function useFileOperations({
     openSide: openSideDocument,
     closeSide: closeSideDocument,
     viewGeneration,
-    dirtyPaths,
+    dirtyPaths: cmDirtyPaths,
     subscribeToStats,
-    open: openDocument,
-    replace: replaceDocument,
+    open: cmOpenDocument,
+    replace: cmReplaceDocument,
     showing: showingDocument,
     showingSide: showingSideDocument,
-    isOpen: isDocumentOpen,
-    read: readDocument,
-    revision: documentRevision,
+    isOpen: cmIsDocumentOpen,
+    read: cmReadDocument,
+    revision: cmDocumentRevision,
     caretOf,
-    markSaved,
-    forget: forgetDocuments,
-    rewrite: rewriteDocuments,
+    markSaved: cmMarkSaved,
+    forget: cmForgetDocuments,
+    rewrite: cmRewriteDocuments,
   } = useDocuments({
     preferences,
     initialPath: "",
@@ -197,6 +199,75 @@ export function useFileOperations({
     vault: rootPath ?? "",
     openPaths,
   });
+
+  const textDocs = useTextDocuments();
+
+  const dirtyPaths = useMemo(() => {
+    if (textDocs.dirtyPaths.size === 0) return cmDirtyPaths;
+    const next = new Set(cmDirtyPaths);
+    for (const p of textDocs.dirtyPaths) next.add(p);
+    return next;
+  }, [cmDirtyPaths, textDocs.dirtyPaths]);
+
+  const isStructuredPath = useCallback((path: string) => path !== "" && noteKindOf(path) !== "markdown", []);
+
+  const isDocumentOpen = useCallback(
+    (path: string) => (isStructuredPath(path) ? textDocs.isOpen(path) : cmIsDocumentOpen(path)),
+    [isStructuredPath, textDocs, cmIsDocumentOpen]
+  );
+
+  const readDocument = useCallback(
+    (path: string) => (isStructuredPath(path) ? textDocs.read(path) : cmReadDocument(path)),
+    [isStructuredPath, textDocs, cmReadDocument]
+  );
+
+  const documentRevision = useCallback(
+    (path: string) => (isStructuredPath(path) ? textDocs.revision(path) : cmDocumentRevision(path)),
+    [isStructuredPath, textDocs, cmDocumentRevision]
+  );
+
+  const markSaved = useCallback(
+    (path: string) => {
+      if (isStructuredPath(path)) textDocs.markSaved(path);
+      else cmMarkSaved(path);
+    },
+    [isStructuredPath, textDocs, cmMarkSaved]
+  );
+
+  const openDocument = useCallback(
+    (path: string, content: string | null, savedCaret?: number, silent?: boolean) => {
+      if (isStructuredPath(path)) {
+        textDocs.open(path, content ?? "");
+        return;
+      }
+      cmOpenDocument(path, content, savedCaret, silent);
+    },
+    [isStructuredPath, textDocs, cmOpenDocument]
+  );
+
+  const replaceDocument = useCallback(
+    (path: string, content: string) => {
+      if (isStructuredPath(path)) textDocs.replace(path, content);
+      else cmReplaceDocument(path, content);
+    },
+    [isStructuredPath, textDocs, cmReplaceDocument]
+  );
+
+  const forgetDocuments = useCallback(
+    (keep: (path: string) => boolean) => {
+      cmForgetDocuments(keep);
+      textDocs.forget(keep);
+    },
+    [cmForgetDocuments, textDocs]
+  );
+
+  const rewriteDocuments = useCallback(
+    (mapPath: (path: string) => string) => {
+      cmRewriteDocuments(mapPath);
+      textDocs.rewrite(mapPath);
+    },
+    [cmRewriteDocuments, textDocs]
+  );
 
   // Vim's `:w` command runs outside of React, from a closure captured once
   // when the editor mounts, so it can't see state updates directly - it
@@ -615,7 +686,7 @@ export function useFileOperations({
   const writeDocument = useCallback(
     async (path: string, force = false) => {
       const before = documentRevision(path);
-      const content = withoutUntouchedPrompt(readDocument(path));
+      const content = isMarkdownNote(path) ? withoutUntouchedPrompt(readDocument(path)) : readDocument(path);
 
       // Before the write, not after: the watcher can report it while it is
       // still on its way, and the report is read before `write_file` returns.
@@ -683,7 +754,9 @@ export function useFileOperations({
         // A draft made with "New Note" has a folder already, but not a name:
         // it is asked for, offering the note's own heading, and the note is
         // made under it by `saveDraftAs`.
-        const suggested = nameFromHeading(readDocument(path)) || fileNameOf(path).replace(/\.md$/i, "");
+        const suggested = isMarkdownNote(path)
+          ? nameFromHeading(readDocument(path)) || stripNoteExt(fileNameOf(path))
+          : stripNoteExt(fileNameOf(path));
         setNaming({ path, suggested });
         return;
       }
@@ -716,7 +789,7 @@ export function useFileOperations({
       const root = rootPathRef.current;
       if (!root) return;
       const folder = directoryOf(path) || root;
-      const file = withNoteExtension(name.trim());
+      const file = withNoteExtension(name.trim(), noteKindOf(path));
       const target = joinPath(folder, file);
       try {
         await invoke("create_file", { parentPath: folder, name: file });
@@ -1101,7 +1174,7 @@ export function useFileOperations({
         // still holds `path` underneath, park `path` quietly so `openSideDocument`
         // can mount it in the split without conflict.
         if (path === showingDocument()) {
-          openDocument("", "", undefined, true);
+          cmOpenDocument("", "", undefined, true);
         }
 
         const firstRead = !isDocumentOpen(path);
@@ -1114,7 +1187,12 @@ export function useFileOperations({
 
         // Overtaken, or made the main pane's note while it was being read.
         if (mine !== sideSelectionRef.current || path === currentFileRef.current) return;
-        if (!openSideDocument(path, content, firstRead ? savedCarets.current[path] : undefined)) return;
+        if (isStructuredPath(path)) {
+          closeSideDocument();
+          if (firstRead) textDocs.open(path, content ?? "");
+        } else if (!openSideDocument(path, content, firstRead ? savedCarets.current[path] : undefined)) {
+          return;
+        }
 
         if (firstRead && !isDraft) void offerRecovered(path, content ?? "");
         setSideFile(path);
@@ -1126,7 +1204,9 @@ export function useFileOperations({
     },
     [
       isDocumentOpen,
-      openDocument,
+      isStructuredPath,
+      cmOpenDocument,
+      textDocs,
       showingDocument,
       closeSideDocument,
       openSideDocument,
@@ -1507,7 +1587,7 @@ export function useFileOperations({
       const view = editorView;
       if (
         view &&
-        NOTE_PATTERN.test(name) &&
+        isMarkdownNote(name) &&
         currentFileRef.current === entry.path &&
         view.state.doc.length === 0
       ) {
@@ -1571,20 +1651,27 @@ export function useFileOperations({
 
   /**
    * Makes a new untitled note inside the active folder (immediately backed by a
-   * real `.md` file on disk so edits auto-save cleanly), or opens the scratch
-   * pad when no folder is open yet. Returns the created file path when backed
-   * by a vault folder so the caller can focus inline tab renaming.
+   * real file on disk so edits auto-save cleanly), or opens a scratch pad when
+   * no folder is open yet. Returns the created file path when backed by a
+   * vault folder so the caller can focus inline tab renaming.
    */
   const createNote = useCallback(
-    async (folder?: string | null): Promise<string | null> => {
+    async (folder?: string | null, kind: NoteKind = "markdown"): Promise<string | null> => {
       const root = rootPathRef.current;
       if (!root) {
         leavePlace();
-        setDraftPaths((paths) => new Set(paths).add(UNTITLED_FILE));
-        openDocument(UNTITLED_FILE, readScratch()[UNTITLED_FILE] ?? "");
-        setOpenPaths((paths) => (paths.includes(UNTITLED_FILE) ? paths : [...paths, UNTITLED_FILE]));
-        setCurrentFile(UNTITLED_FILE);
-        recentRef.current = [UNTITLED_FILE, ...recentRef.current.filter((p) => p !== UNTITLED_FILE)];
+        const scratchPath =
+          kind === "markdown"
+            ? UNTITLED_FILE
+            : kind === "spreadsheet"
+              ? "untitled.sheet.json"
+              : "untitled.typ";
+        const initial = readScratch()[scratchPath] ?? initialContentForKind(kind);
+        setDraftPaths((paths) => new Set(paths).add(scratchPath));
+        openDocument(scratchPath, initial);
+        setOpenPaths((paths) => (paths.includes(scratchPath) ? paths : [...paths, scratchPath]));
+        setCurrentFile(scratchPath);
+        recentRef.current = [scratchPath, ...recentRef.current.filter((p) => p !== scratchPath)];
         return null;
       }
 
@@ -1609,10 +1696,15 @@ export function useFileOperations({
         if (directoryOf(path) === parent) taken.add(fileNameOf(path));
       }
 
-      const name = untitledName(taken);
+      const name = untitledName(taken, 0, kind);
       const path = joinPath(parent, name);
+      const initial = initialContentForKind(kind);
       try {
-        await invoke("create_file", { parentPath: parent, name });
+        await invoke("create_file", {
+          parentPath: parent,
+          name,
+          content: initial || undefined,
+        });
       } catch (error) {
         report(`Couldn't create "${name}"`, error);
         return null;
@@ -1621,7 +1713,8 @@ export function useFileOperations({
       leavePlace();
       setFolderData((tree) => addEntry(tree, root, { name, path, isDirectory: false }));
       // Open quietly so focus stays free for inline tab renaming.
-      openDocument(path, TITLE_PROMPT, TITLE_PROMPT.length, true);
+      const docInitial = kind === "markdown" ? TITLE_PROMPT : initial;
+      openDocument(path, docInitial, docInitial.length, true);
       setOpenPaths((paths) => (paths.includes(path) ? paths : [...paths, path]));
       setCurrentFile(path);
       recentRef.current = [path, ...recentRef.current.filter((p) => p !== path)];
@@ -1929,6 +2022,8 @@ export function useFileOperations({
     createNote,
     createFolder,
     readDocument,
+    textContents: textDocs.contents,
+    updateTextDocument: textDocs.update,
     renameEntry,
     duplicateEntry,
     copyEntry,

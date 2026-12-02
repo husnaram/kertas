@@ -1,5 +1,7 @@
 import { memo, useState } from "react";
 import { ChevronDown, PanelLeft, Save } from "lucide-react";
+import { NOTE_PATTERN } from "@/lib/fileIndex";
+import { stripNoteExt } from "@/lib/noteScope";
 import { isMacPlatform } from "@/lib/platform";
 import type { SyncStatusSummary } from "@/lib/sync";
 import SyncStatusBadge from "./SyncStatusBadge";
@@ -66,11 +68,11 @@ function NotePicker({
   onShowFolder: () => void;
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const name = (path: string) => (path.split(/[/\\]/).pop() ?? path).replace(/\.md$/i, "");
+  const name = (path: string) => stripNoteExt(path.split(/[/\\]/).pop() ?? path);
   const items: ContextMenuItem[] = [
     ...recentPaths
       // Files only: the scratch note has no path, and no file to open.
-      .filter((path) => path !== currentFile && /[/\\]/.test(path) && /\.md$/i.test(path))
+      .filter((path) => path !== currentFile && /[/\\]/.test(path) && NOTE_PATTERN.test(path))
       .slice(0, 10)
       .map((path) => ({ label: name(path), onClick: () => onOpen(path) })),
     { label: "Open Folder in Sidebar", onClick: onShowFolder, divided: recentPaths.length > 1 },

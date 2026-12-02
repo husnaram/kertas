@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileText, Hash, Paperclip, Plus, X } from "lucide-react";
 import { fileNameOf, relativePath } from "@/lib/media";
-import { isVaultAttachment } from "@/lib/noteScope";
+import { isVaultAttachment, stripNoteExt } from "@/lib/noteScope";
 import { normalizeTagName } from "@/lib/noteTags";
-import { nameProblem } from "@/lib/entryName";
+import { nameProblem, preserveNoteExtension } from "@/lib/entryName";
 import { report } from "@/lib/notices";
 import type { TagEntry } from "@/lib/tagIndex";
 import type { FileEntry } from "@/lib/types";
@@ -30,8 +30,6 @@ interface NoteHeaderBarProps {
   onLinkFile: (path: string) => void;
   onRenameNote?: (newName: string) => Promise<void> | void;
 }
-
-const stripMd = (name: string) => name.replace(/\.md$/i, "");
 
 /**
  * Standard Notes-style document header perched above the editor:
@@ -64,7 +62,7 @@ export default function NoteHeaderBar({
 
   const isVaultFile = !!rootPath && currentFile !== UNTITLED_FILE;
   const rawName = currentFile === UNTITLED_FILE ? "Untitled" : fileNameOf(currentFile);
-  const displayTitle = stripMd(rawName);
+  const displayTitle = stripNoteExt(rawName);
 
   useEffect(() => {
     setEditingTitle(false);
@@ -119,7 +117,7 @@ export default function NoteHeaderBar({
           id: `note:${path}`,
           kind: "note",
           path,
-          label: stripMd(fileNameOf(path)),
+          label: stripNoteExt(fileNameOf(path)),
           sub: dir,
         });
       }
@@ -166,9 +164,14 @@ export default function NoteHeaderBar({
     titleCommitDoneRef.current = true;
     const trimmed = draftTitle.trim();
     setEditingTitle(false);
-    if (!trimmed || trimmed === displayTitle || !isVaultFile || !onRenameNote) return;
-    const targetName = /\.md$/i.test(rawName) && !/\.md$/i.test(trimmed) ? `${trimmed}.md` : trimmed;
-    if (nameProblem(targetName)) return;
+    if (!trimmed || !isVaultFile || !onRenameNote) return;
+    const targetName = preserveNoteExtension(trimmed, rawName);
+    if (targetName === rawName) return;
+    const problem = nameProblem(targetName);
+    if (problem) {
+      report(`Couldn't rename "${rawName}"`, problem);
+      return;
+    }
     try {
       await onRenameNote(targetName);
     } catch (error) {

@@ -21,6 +21,9 @@ pub(crate) struct WikiLinkRef {
 /// cannot run across a line or hold a bracket, the same rules the editor's
 /// parser follows.
 pub(crate) fn wiki_links_in(from: &str, text: &str) -> Vec<WikiLinkRef> {
+    if !crate::index::is_markdown_note(from) {
+        return Vec::new();
+    }
     let mut links = Vec::new();
     let mut fenced = false;
 

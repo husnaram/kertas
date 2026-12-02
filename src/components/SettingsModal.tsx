@@ -8,6 +8,7 @@ import { KeymapAction } from "@/lib/keymaps";
 import GeneralSettings from "./settings/GeneralSettings";
 import { Appearance, Theme, paletteFor } from "@/lib/appearance";
 import type { VimBarStyle } from "@/lib/vimBar";
+import type { VimEscapeMode } from "@/hooks/useVimMode";
 import AppearanceSettings from "./settings/AppearanceSettings";
 import KeymapSettings from "./settings/KeymapSettings";
 import SyncSettings from "./settings/SyncSettings";
@@ -32,6 +33,8 @@ interface SettingsModalProps {
   setAutoSave: (enabled: boolean) => void;
   vimEnabled: boolean;
   setVimEnabled: (enabled: boolean) => void;
+  vimEscape: VimEscapeMode;
+  setVimEscape: (mode: VimEscapeMode) => void;
   vimBar: VimBarStyle;
   setVimBar: (style: VimBarStyle) => void;
   showLineNumbers: boolean;
@@ -93,6 +96,8 @@ export default function SettingsModal({
   setAutoSave,
   vimEnabled,
   setVimEnabled,
+  vimEscape,
+  setVimEscape,
   vimBar,
   setVimBar,
   showLineNumbers,
@@ -211,6 +216,8 @@ export default function SettingsModal({
                 setAutoSave={setAutoSave}
                 vimEnabled={vimEnabled}
                 setVimEnabled={setVimEnabled}
+                vimEscape={vimEscape}
+                setVimEscape={setVimEscape}
                 vimBar={vimBar}
                 setVimBar={setVimBar}
                 windowColors={{

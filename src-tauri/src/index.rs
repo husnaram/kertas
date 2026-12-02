@@ -80,10 +80,25 @@ pub(crate) struct Note {
     pub(crate) text: Arc<str>,
 }
 
-pub(crate) fn is_note(name: &str) -> bool {
+pub(crate) fn is_markdown_note(name: &str) -> bool {
     Path::new(name)
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
+}
+
+pub(crate) fn is_typst_note(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("typ"))
+}
+
+pub(crate) fn is_spreadsheet_note(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".sheet.json") || lower.ends_with(".csv")
+}
+
+pub(crate) fn is_note(name: &str) -> bool {
+    is_markdown_note(name) || is_typst_note(name) || is_spreadsheet_note(name)
 }
 
 fn read_note(path: &Path) -> Option<Arc<str>> {

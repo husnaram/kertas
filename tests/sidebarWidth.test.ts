@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, clampWidth, widthAfterDrag } from "../src/hooks/useResizableSidebar";
+import {
+  MAX_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  clampWidth,
+  widthAfterDrag,
+} from "../src/hooks/useResizableSidebar";
 
 describe("sidebar width", () => {
   // The four view names need this much to read in full.

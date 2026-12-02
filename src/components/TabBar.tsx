@@ -11,9 +11,9 @@ import {
   wasTabDragTaken,
   windowFrame,
 } from "@/lib/tabDrag";
-import { X } from "lucide-react";
-import { nameProblem, withNoteExtension } from "@/lib/entryName";
-import { NOTE_PATTERN } from "@/lib/fileIndex";
+import { FileCode2, Table2, X } from "lucide-react";
+import { nameProblem, preserveNoteExtension, renameInputValue } from "@/lib/entryName";
+import { NOTE_PATTERN, noteKindOf } from "@/lib/fileIndex";
 import { report } from "@/lib/notices";
 
 /** Width of the fade at each end of the strip when there's more to scroll to. */
@@ -130,7 +130,7 @@ function TabBar({
     if (!renamingPath) return;
     renameDoneRef.current = false;
     const raw = fileName(renamingPath);
-    setDraftName(NOTE_PATTERN.test(raw) ? raw.replace(NOTE_PATTERN, "") : raw);
+    setDraftName(renameInputValue(raw));
     const frame = requestAnimationFrame(() => {
       renameInputRef.current?.scrollIntoView({ inline: "nearest", block: "nearest" });
       renameInputRef.current?.focus();
@@ -143,7 +143,7 @@ function TabBar({
     if (renameDoneRef.current) return;
     const trimmed = draftName.trim();
     const raw = fileName(path);
-    const nextName = NOTE_PATTERN.test(raw) ? withNoteExtension(trimmed) : trimmed;
+    const nextName = preserveNoteExtension(trimmed, raw);
 
     if (!trimmed || nextName === raw) {
       renameDoneRef.current = true;
@@ -334,6 +334,12 @@ function TabBar({
               />
             ) : (
               <>
+                {NOTE_PATTERN.test(path) && noteKindOf(path) === "spreadsheet" && (
+                  <Table2 size={11} className="shrink-0 text-emerald-400/90" />
+                )}
+                {NOTE_PATTERN.test(path) && noteKindOf(path) === "typst" && (
+                  <FileCode2 size={11} className="shrink-0 text-sky-400/90" />
+                )}
                 <span className={`max-w-[140px] truncate ${isMissing ? "line-through opacity-70" : ""}`}>
                   {labels.get(path)?.name ?? fileName(path)}
                 </span>
