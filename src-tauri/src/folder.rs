@@ -1,11 +1,14 @@
 use crate::search::announce_files;
 use crate::slow::run_one;
 use crate::state::{locked, vault_of, within_vault};
-use crate::tasks::{off_thread, wait_for_picker};
+use crate::tasks::off_thread;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use crate::tasks::wait_for_picker;
 use crate::tree::{list_folder as list_one_folder, FileEntry, PATIENCE};
 use crate::watcher::watch_vault;
 use std::path::Path;
 use tauri::Manager;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri_plugin_dialog::DialogExt;
 
 #[derive(serde::Serialize)]
@@ -80,20 +83,36 @@ pub(crate) fn adopt_folder<R: tauri::Runtime>(
 pub(crate) async fn load_folder_picker(
     window: tauri::WebviewWindow,
 ) -> Result<Option<OpenedFolder>, String> {
-    let scope = window.clone();
-    wait_for_picker(|send| {
-        window.dialog().file().pick_folder(move |folder_path| {
-            let result = match folder_path {
-                Some(path) => adopt_folder(&scope, path.to_string()).map(Some),
-                None => Ok(None),
-            };
-            if matches!(result, Ok(Some(_))) {
-                crate::multiwindow::changed(scope.app_handle());
-            }
-            send(result);
-        });
-    })
-    .await
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let scope = window.clone();
+        wait_for_picker(|send| {
+            window.dialog().file().pick_folder(move |folder_path| {
+                let result = match folder_path {
+                    Some(path) => adopt_folder(&scope, path.to_string()).map(Some),
+                    None => Ok(None),
+                };
+                if matches!(result, Ok(Some(_))) {
+                    crate::multiwindow::changed(scope.app_handle());
+                }
+                send(result);
+            });
+        })
+        .await
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let app = window.app_handle().clone();
+        off_thread(move || {
+            let base = managed_vaults_root(&app)?;
+            let target = base.join("Notes");
+            std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+            let opened = adopt_folder(&window, target.to_string_lossy().into_owned())?;
+            crate::multiwindow::changed(&app);
+            Ok(Some(opened))
+        })
+        .await
+    }
 }
 
 /// Reopens a folder the app already knows about, without asking for it again.

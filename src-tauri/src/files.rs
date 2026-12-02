@@ -364,9 +364,12 @@ pub(crate) async fn empty_trash(window: tauri::WebviewWindow) -> Result<(), Stri
         if !trash.exists() {
             return Ok(());
         }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         trashing()
             .delete(&trash)
             .map_err(|error| error.to_string())?;
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        fs::remove_dir_all(&trash).map_err(|error| error.to_string())?;
         crate::tags::remove_tags_under(&vault, &trash);
         note_changes(&window, &[&trash]);
         Ok(())
