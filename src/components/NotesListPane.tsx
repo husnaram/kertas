@@ -77,6 +77,9 @@ interface NotesListPaneProps {
   onDelete: (path: string) => Promise<void> | void;
   onRestore?: (path: string) => Promise<string | void> | void;
   onEmptyTrash?: () => Promise<void> | void;
+  onExportNotePdf?: (path: string) => void;
+  onPrintNote?: (path: string) => void;
+  onPublishNote?: (path: string) => void;
   width: number;
   side: PanelSide;
   isResizing: boolean;
@@ -123,6 +126,9 @@ function NotesListPane({
   onDelete,
   onRestore,
   onEmptyTrash,
+  onExportNotePdf,
+  onPrintNote,
+  onPublishNote,
   width,
   side,
   isResizing,
@@ -292,6 +298,15 @@ function NotesListPane({
               onClick: () => onTogglePin(item.path),
               divided: true,
             },
+            ...(onExportNotePdf
+              ? [{ label: "Export to PDF...", onClick: () => onExportNotePdf(item.path), divided: true }]
+              : []),
+            ...(onPrintNote && (item.noteKind === "markdown" || item.noteKind === "spreadsheet")
+              ? [{ label: "Print...", onClick: () => onPrintNote(item.path) }]
+              : []),
+            ...(onPublishNote
+              ? [{ label: "Publish to Web...", onClick: () => onPublishNote(item.path) }]
+              : []),
           ]
         : [
             ...(onInsertAttachment
@@ -360,6 +375,9 @@ function NotesListPane({
     onTogglePin,
     onInsertAttachment,
     onDuplicate,
+    onExportNotePdf,
+    onPrintNote,
+    onPublishNote,
   ]);
 
   const hasFolder = !!rootPath;

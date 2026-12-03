@@ -11,6 +11,7 @@ mod launch;
 mod media;
 mod menu;
 mod multiwindow;
+mod publish;
 mod recovery;
 mod search;
 mod slow;
@@ -219,6 +220,14 @@ pub fn run() {
             typst_math::render_typst_math,
             typst_doc::compile_typst_pdf,
             typst_doc::export_typst_pdf,
+            typst_doc::export_generated_pdf,
+            publish::publish_get_config,
+            publish::publish_save_config,
+            publish::publish_copy_from_sync,
+            publish::publish_test_connection,
+            publish::publish_list_notes,
+            publish::publish_note,
+            publish::publish_unpublish_note,
             sync::sync_get_config,
             sync::sync_save_config,
             sync::sync_disconnect,

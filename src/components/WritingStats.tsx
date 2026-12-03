@@ -16,8 +16,8 @@ interface WritingStatsProps {
   notePath: string | null;
   /** Whether the note has nothing unsaved in it. */
   saved: boolean;
-  /** Non-null when Column 3 is showing an image or PDF instead of an editor buffer. */
-  viewerKind?: "image" | "pdf" | null;
+  /** Non-null when Column 3 is showing an image, PDF, or spreadsheet instead of a text editor buffer. */
+  viewerKind?: "image" | "pdf" | "spreadsheet" | null;
   /** True when Column 3 currently has no note or file open. */
   noNote?: boolean;
 }
@@ -63,7 +63,13 @@ function WritingStats({
       {noNote ? (
         <span>No note open</span>
       ) : viewerKind ? (
-        <span>{viewerKind === "pdf" ? "PDF viewer" : "Image viewer"}</span>
+        <span>
+          {viewerKind === "pdf"
+            ? "PDF viewer"
+            : viewerKind === "spreadsheet"
+              ? "Spreadsheet"
+              : "Image viewer"}
+        </span>
       ) : (
         <>
           {counts.map(([value, noun]) => (

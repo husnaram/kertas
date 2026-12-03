@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { PanelSide } from "@/hooks/useResizableSidebar";
 import type { TabSize } from "@/lib/tabSize";
-import { X, SlidersHorizontal, Palette, Keyboard, Cloud, Info, LucideIcon } from "lucide-react";
+import { X, SlidersHorizontal, Palette, Keyboard, Cloud, Globe, Info, LucideIcon } from "lucide-react";
 import { cn } from "cn";
 import { useExitAnimation } from "@/hooks/useExitAnimation";
 import { KeymapAction } from "@/lib/keymaps";
@@ -12,17 +12,20 @@ import type { VimEscapeMode } from "@/hooks/useVimMode";
 import AppearanceSettings from "./settings/AppearanceSettings";
 import KeymapSettings from "./settings/KeymapSettings";
 import SyncSettings from "./settings/SyncSettings";
+import PublishSettings from "./settings/PublishSettings";
 import InfoSettings from "./settings/InfoSettings";
 import type { SpellLanguage } from "@/lib/spellDictionaries";
+import type { PublishConfigView } from "@/lib/publish";
 import type { SyncConfigView, SyncStatusSummary } from "@/lib/sync";
 
-export type SettingsSection = "general" | "appearance" | "keymaps" | "sync" | "info";
+export type SettingsSection = "general" | "appearance" | "keymaps" | "sync" | "publish" | "info";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon }[] = [
   { id: "general", label: "General", icon: SlidersHorizontal },
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "keymaps", label: "Keymaps", icon: Keyboard },
   { id: "sync", label: "Sync", icon: Cloud },
+  { id: "publish", label: "Publish", icon: Globe },
   { id: "info", label: "Info", icon: Info },
 ];
 
@@ -87,6 +90,8 @@ interface SettingsModalProps {
   onSyncConfigChange: (next: SyncConfigView | null) => void;
   onTriggerSync: () => Promise<unknown>;
   onOpenConnectRemote: () => void;
+  publishConfig: PublishConfigView | null;
+  onPublishConfigChange: (next: PublishConfigView) => void;
 }
 
 export default function SettingsModal({
@@ -149,6 +154,8 @@ export default function SettingsModal({
   onSyncConfigChange,
   onTriggerSync,
   onOpenConnectRemote,
+  publishConfig,
+  onPublishConfigChange,
 }: SettingsModalProps) {
   const [internalSection, setInternalSection] = useState<SettingsSection>("general");
   const activeSection = controlledSection ?? internalSection;
@@ -288,6 +295,14 @@ export default function SettingsModal({
                   onClose();
                   onOpenConnectRemote();
                 }}
+              />
+            )}
+
+            {activeSection === "publish" && (
+              <PublishSettings
+                rootPath={rootPath}
+                publishConfig={publishConfig}
+                onConfigChange={onPublishConfigChange}
               />
             )}
 

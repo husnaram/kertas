@@ -419,6 +419,31 @@ fn remove_profile(app: &tauri::AppHandle, root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Returns stored S3 credentials for the vault at `root` when S3 sync is configured.
+pub(crate) fn load_s3_sync_credentials(
+    app: &tauri::AppHandle,
+    root: &Path,
+) -> Result<Option<S3Config>, String> {
+    let Some(profile) = load_profile(app, root)? else {
+        return Ok(None);
+    };
+    if profile.protocol != SyncProtocol::S3
+        || profile.s3_endpoint.trim().is_empty()
+        || profile.s3_bucket.trim().is_empty()
+    {
+        return Ok(None);
+    }
+    Ok(Some(S3Config {
+        endpoint: profile.s3_endpoint,
+        region: profile.s3_region,
+        bucket: profile.s3_bucket,
+        access_key_id: profile.s3_access_key_id,
+        secret_access_key: profile.s3_secret_access_key,
+        prefix: profile.remote_vault_id,
+        path_style: profile.s3_path_style,
+    }))
+}
+
 fn emit_status(window: &tauri::WebviewWindow, status: &SyncStatusSummary) {
     let _ = window.emit_to(window.label(), SYNC_STATUS_EVENT, status);
 }

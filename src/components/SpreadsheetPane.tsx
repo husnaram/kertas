@@ -2,21 +2,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Minus, Plus, Redo2, Table2, Undo2, Upload } from "lucide-react";
 import {
   CellCoord,
+  CellRange,
   DEFAULT_COL_WIDTH,
   MAX_COL_WIDTH,
   MIN_COL_WIDTH,
   MIN_GRID_COLS,
   MIN_GRID_ROWS,
   SheetDocument,
+  applyFormulaAutocomplete,
+  applyFormulaReference,
   clearCellRange,
   colIndexToLabel,
   evaluateSheet,
   formatCellRef,
   formatRangeRef,
+  formulaAutocompleteContext,
   isCellInRange,
   isCsvPath,
+  isFormulaDraft,
   isSingleCellRange,
   normalizeRange,
+  normalizeFormulaOnCommit,
   parseCellRef,
   parseCsv,
   parseSheet,
@@ -34,6 +40,7 @@ interface SpreadsheetPaneProps {
   path: string;
   content: string;
   onChange: (path: string, nextContent: string) => void;
+  onSelectionChange?: (range: CellRange) => void;
   compact?: boolean;
 }
 
@@ -43,7 +50,13 @@ export default function SpreadsheetPane(props: SpreadsheetPaneProps) {
   return <SpreadsheetBody key={props.path} {...props} />;
 }
 
-function SpreadsheetBody({ path, content, onChange, compact = false }: SpreadsheetPaneProps) {
+function SpreadsheetBody({
+  path,
+  content,
+  onChange,
+  onSelectionChange,
+  compact = false,
+}: SpreadsheetPaneProps) {
   const csvMode = isCsvPath(path);
   const parsed = useMemo(() => parseSheet(content, csvMode), [content, csvMode]);
   const doc = parsed.doc;
@@ -51,6 +64,10 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
   const [anchor, setAnchor] = useState<CellCoord>({ col: 0, row: 0 });
   const [focus, setFocus] = useState<CellCoord>({ col: 0, row: 0 });
   const [editing, setEditing] = useState<{ col: number; row: number; draft: string } | null>(null);
+  const [caretPos, setCaretPos] = useState<{ start: number; end: number }>({ start: 0, end: 0 });
+  const [acIndex, setAcIndex] = useState(0);
+  const [acDismissed, setAcDismissed] = useState(false);
+  const [formulaPickRange, setFormulaPickRange] = useState<CellRange | null>(null);
   const [undoStack, setUndoStack] = useState<SheetDocument[]>([]);
   const [redoStack, setRedoStack] = useState<SheetDocument[]>([]);
 
@@ -58,7 +75,16 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
   const cellInputRef = useRef<HTMLInputElement>(null);
   const formulaInputRef = useRef<HTMLInputElement>(null);
   const csvFileInputRef = useRef<HTMLInputElement>(null);
-  const dragModeRef = useRef<"none" | "cells" | "cols" | "rows">("none");
+  const activeInputTargetRef = useRef<"cell" | "formula">("cell");
+  const formulaPickRef = useRef<{
+    anchor: CellCoord;
+    replaceStart: number;
+    replaceEnd: number;
+    draftAfterPick: string;
+  } | null>(null);
+  const dragModeRef = useRef<
+    "none" | "cells" | "cols" | "rows" | "formula-cells" | "formula-cols" | "formula-rows"
+  >("none");
 
   useEffect(() => {
     const endDrag = () => {
@@ -163,11 +189,18 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
   );
 
   const startEditing = useCallback(
-    (col: number, row: number, initialDraft?: string) => {
+    (col: number, row: number, initialDraft?: string, target: "cell" | "formula" = "cell") => {
       const ref = formatCellRef(col, row);
+      const draft = initialDraft ?? doc.cells[ref] ?? "";
       setAnchor({ col, row });
       setFocus({ col, row });
-      setEditing({ col, row, draft: initialDraft ?? doc.cells[ref] ?? "" });
+      setEditing({ col, row, draft });
+      activeInputTargetRef.current = target;
+      setCaretPos({ start: draft.length, end: draft.length });
+      setAcIndex(0);
+      setAcDismissed(false);
+      formulaPickRef.current = null;
+      setFormulaPickRange(null);
     },
     [doc.cells]
   );
@@ -176,9 +209,12 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
     (dCol = 0, dRow = 0, save = true) => {
       if (!editing) return;
       if (save) {
-        setCellRaw(editing.col, editing.row, editing.draft);
+        setCellRaw(editing.col, editing.row, normalizeFormulaOnCommit(editing.draft));
       }
       setEditing(null);
+      setAcDismissed(false);
+      formulaPickRef.current = null;
+      setFormulaPickRange(null);
       if (dCol !== 0 || dRow !== 0) {
         selectSingle(editing.col + dCol, editing.row + dRow);
       }
@@ -187,7 +223,143 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
     [editing, setCellRaw, selectSingle]
   );
 
+  const isFormulaEditing = !!editing && isFormulaDraft(editing.draft);
+  const rawAutocomplete =
+    editing && !acDismissed ? formulaAutocompleteContext(editing.draft, caretPos.start) : null;
+  const activeAcIndex =
+    rawAutocomplete && rawAutocomplete.items.length > 0
+      ? Math.min(acIndex, rawAutocomplete.items.length - 1)
+      : 0;
+
+  const getActiveInput = useCallback(
+    () =>
+      activeInputTargetRef.current === "formula"
+        ? (formulaInputRef.current ?? cellInputRef.current)
+        : (cellInputRef.current ?? formulaInputRef.current),
+    []
+  );
+
+  const updateDraft = useCallback(
+    (col: number, row: number, val: string, start: number, end: number, target: "cell" | "formula") => {
+      activeInputTargetRef.current = target;
+      setEditing({ col, row, draft: val });
+      setCaretPos({ start, end });
+      setAcIndex(0);
+      setAcDismissed(false);
+    },
+    []
+  );
+
+  const acceptFormulaSuggestion = useCallback(
+    (formulaName: string) => {
+      if (!editing || !rawAutocomplete) return;
+      const { nextDraft, nextCaret } = applyFormulaAutocomplete(
+        editing.draft,
+        rawAutocomplete.replaceStart,
+        rawAutocomplete.replaceEnd,
+        formulaName
+      );
+      setEditing({ ...editing, draft: nextDraft });
+      setCaretPos({ start: nextCaret, end: nextCaret });
+      setAcIndex(0);
+      setAcDismissed(false);
+      formulaPickRef.current = null;
+      const input = getActiveInput();
+      requestAnimationFrame(() => {
+        input?.focus();
+        input?.setSelectionRange(nextCaret, nextCaret);
+      });
+    },
+    [editing, rawAutocomplete, getActiveInput]
+  );
+
+  const pickFormulaCells = useCallback(
+    (anchorCoord: CellCoord, focusCoord: CellCoord, extendExisting: boolean) => {
+      if (!editing || !isFormulaDraft(editing.draft)) return;
+      const range = normalizeRange(anchorCoord, focusCoord);
+      const refText = formatRangeRef(range);
+      const input = getActiveInput();
+      const prevPick = formulaPickRef.current;
+      const canReplacePrevPick =
+        !!prevPick &&
+        editing.draft === prevPick.draftAfterPick &&
+        caretPos.start === prevPick.replaceEnd &&
+        caretPos.end === prevPick.replaceEnd;
+
+      let start: number;
+      let end: number;
+      if ((extendExisting && prevPick) || canReplacePrevPick) {
+        start = prevPick!.replaceStart;
+        end = prevPick!.replaceEnd;
+      } else {
+        start = input?.selectionStart ?? caretPos.start ?? editing.draft.length;
+        end = input?.selectionEnd ?? caretPos.end ?? start;
+      }
+
+      const { nextDraft, nextStart, nextEnd } = applyFormulaReference(editing.draft, start, end, refText);
+      formulaPickRef.current = {
+        anchor: anchorCoord,
+        replaceStart: nextStart,
+        replaceEnd: nextEnd,
+        draftAfterPick: nextDraft,
+      };
+      setFormulaPickRange(range);
+      setEditing({ ...editing, draft: nextDraft });
+      setCaretPos({ start: nextEnd, end: nextEnd });
+      setAcDismissed(false);
+      requestAnimationFrame(() => {
+        input?.focus();
+        input?.setSelectionRange(nextEnd, nextEnd);
+      });
+    },
+    [editing, caretPos.start, caretPos.end, getActiveInput]
+  );
+
+  const handleEditKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>, source: "cell" | "formula") => {
+      if (rawAutocomplete && rawAutocomplete.items.length > 0) {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          setAcIndex((prev) => (prev + 1) % rawAutocomplete.items.length);
+          return;
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          setAcIndex((prev) => (prev - 1 + rawAutocomplete.items.length) % rawAutocomplete.items.length);
+          return;
+        }
+        if (e.key === "Tab" || e.key === "Enter") {
+          e.preventDefault();
+          acceptFormulaSuggestion(rawAutocomplete.items[activeAcIndex].name);
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setAcDismissed(true);
+          return;
+        }
+      }
+
+      if (e.key === "Enter") {
+        e.preventDefault();
+        finishEditing(0, source === "cell" && e.shiftKey ? -1 : 1, true);
+      } else if (e.key === "Tab" && source === "cell") {
+        e.preventDefault();
+        finishEditing(e.shiftKey ? -1 : 1, 0, true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        finishEditing(0, 0, false);
+      }
+    },
+    [rawAutocomplete, activeAcIndex, acceptFormulaSuggestion, finishEditing]
+  );
+
   const selectionRange = useMemo(() => normalizeRange(anchor, focus), [anchor, focus]);
+
+  useEffect(() => {
+    onSelectionChange?.(selectionRange);
+  }, [selectionRange, onSelectionChange]);
+
   const selectionRefLabel = useMemo(() => formatRangeRef(selectionRange), [selectionRange]);
   const activeRef = formatCellRef(anchor.col, anchor.row);
   const activeRaw = doc.cells[activeRef] ?? "";
@@ -339,7 +511,7 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
           {selectionRefLabel}
         </span>
 
-        <div className="flex min-w-[160px] flex-1 items-center gap-1.5 rounded border border-[var(--sn-border)] bg-[var(--sn-bg,var(--nuza-bg))] px-2 py-0.5 focus-within:border-[var(--nuza-accent)]">
+        <div className="relative flex min-w-[160px] flex-1 items-center gap-1.5 rounded border border-[var(--sn-border)] bg-[var(--sn-bg,var(--nuza-bg))] px-2 py-0.5 focus-within:border-[var(--nuza-accent)]">
           <span className="select-none font-mono text-[11px] italic text-zinc-500">fx</span>
           <input
             ref={formulaInputRef}
@@ -348,32 +520,84 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
             value={
               editing && editing.col === anchor.col && editing.row === anchor.row ? editing.draft : activeRaw
             }
-            placeholder="Value or =SUM(A1:A5)"
-            onFocus={() => {
+            placeholder="Value or type = for formulas"
+            onFocus={(e) => {
+              activeInputTargetRef.current = "formula";
               if (!editing || editing.col !== anchor.col || editing.row !== anchor.row) {
-                startEditing(anchor.col, anchor.row);
+                startEditing(anchor.col, anchor.row, undefined, "formula");
+              } else {
+                setCaretPos({
+                  start: e.currentTarget.selectionStart ?? editing.draft.length,
+                  end: e.currentTarget.selectionEnd ?? editing.draft.length,
+                });
               }
             }}
             onChange={(e) => {
               const val = e.target.value;
-              setEditing({ col: anchor.col, row: anchor.row, draft: val });
+              updateDraft(
+                anchor.col,
+                anchor.row,
+                val,
+                e.currentTarget.selectionStart ?? val.length,
+                e.currentTarget.selectionEnd ?? val.length,
+                "formula"
+              );
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                finishEditing(0, 1, true);
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                finishEditing(0, 0, false);
-              }
+            onSelect={(e) => {
+              if (!editing) return;
+              setCaretPos({
+                start: e.currentTarget.selectionStart ?? editing.draft.length,
+                end: e.currentTarget.selectionEnd ?? editing.draft.length,
+              });
             }}
-            onBlur={() => {
+            onKeyDown={(e) => handleEditKeyDown(e, "formula")}
+            onBlur={(e) => {
+              if (e.relatedTarget === cellInputRef.current) return;
               if (editing && editing.col === anchor.col && editing.row === anchor.row) {
                 finishEditing(0, 0, true);
               }
             }}
             className="w-full bg-transparent font-mono text-xs text-zinc-100 outline-none placeholder:text-zinc-600"
           />
+
+          {rawAutocomplete && rawAutocomplete.items.length > 0 && (
+            <div
+              role="listbox"
+              aria-label="Available spreadsheet formulas"
+              className="absolute top-full left-0 z-40 mt-1 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border border-[var(--sn-border)] bg-[var(--sn-nav-bg)] shadow-xl"
+            >
+              <div className="flex items-center justify-between border-b border-[var(--sn-border)] px-2.5 py-1 text-[10px] text-zinc-400">
+                <span>Formulas ({rawAutocomplete.items.length})</span>
+                <span className="font-mono">Tab / Enter · Click cells</span>
+              </div>
+              <div className="max-h-56 overflow-y-auto py-1">
+                {rawAutocomplete.items.map((fn, idx) => {
+                  const selected = idx === activeAcIndex;
+                  return (
+                    <button
+                      key={fn.name}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setAcIndex(idx)}
+                      onClick={() => acceptFormulaSuggestion(fn.name)}
+                      className={`flex w-full items-baseline justify-between gap-2 px-2.5 py-1.5 text-left transition-colors ${
+                        selected
+                          ? "bg-[var(--nuza-accent)]/20 text-white"
+                          : "text-zinc-200 hover:bg-[var(--sn-contrast-bg)]/60"
+                      }`}
+                    >
+                      <span className="shrink-0 font-mono text-xs font-semibold text-[var(--nuza-accent)]">
+                        {fn.signature}
+                      </span>
+                      <span className="truncate text-[11px] text-zinc-400">{fn.description}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-1">
@@ -502,6 +726,20 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
                     style={{ width, minWidth: width, maxWidth: width }}
                     onMouseDown={(e) => {
                       if (e.button !== 0) return;
+                      if (isFormulaEditing) {
+                        e.preventDefault();
+                        const nextAnchor =
+                          e.shiftKey && formulaPickRef.current
+                            ? { col: formulaPickRef.current.anchor.col, row: 0 }
+                            : { col: c, row: 0 };
+                        pickFormulaCells(
+                          nextAnchor,
+                          { col: c, row: rowsCount - 1 },
+                          e.shiftKey && !!formulaPickRef.current
+                        );
+                        dragModeRef.current = "formula-cols";
+                        return;
+                      }
                       if (editing) finishEditing(0, 0, true);
                       if (e.shiftKey) {
                         setAnchor((prev) => ({ col: prev.col, row: 0 }));
@@ -513,7 +751,13 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
                       dragModeRef.current = "cols";
                     }}
                     onMouseEnter={() => {
-                      if (dragModeRef.current === "cols") {
+                      if (dragModeRef.current === "formula-cols" && formulaPickRef.current) {
+                        pickFormulaCells(
+                          { col: formulaPickRef.current.anchor.col, row: 0 },
+                          { col: c, row: rowsCount - 1 },
+                          true
+                        );
+                      } else if (dragModeRef.current === "cols") {
                         setFocus({ col: c, row: rowsCount - 1 });
                       }
                     }}
@@ -547,6 +791,20 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
                   <th
                     onMouseDown={(e) => {
                       if (e.button !== 0) return;
+                      if (isFormulaEditing) {
+                        e.preventDefault();
+                        const nextAnchor =
+                          e.shiftKey && formulaPickRef.current
+                            ? { col: 0, row: formulaPickRef.current.anchor.row }
+                            : { col: 0, row: r };
+                        pickFormulaCells(
+                          nextAnchor,
+                          { col: colsCount - 1, row: r },
+                          e.shiftKey && !!formulaPickRef.current
+                        );
+                        dragModeRef.current = "formula-rows";
+                        return;
+                      }
                       if (editing) finishEditing(0, 0, true);
                       if (e.shiftKey) {
                         setAnchor((prev) => ({ col: 0, row: prev.row }));
@@ -558,7 +816,13 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
                       dragModeRef.current = "rows";
                     }}
                     onMouseEnter={() => {
-                      if (dragModeRef.current === "rows") {
+                      if (dragModeRef.current === "formula-rows" && formulaPickRef.current) {
+                        pickFormulaCells(
+                          { col: 0, row: formulaPickRef.current.anchor.row },
+                          { col: colsCount - 1, row: r },
+                          true
+                        );
+                      } else if (dragModeRef.current === "rows") {
                         setFocus({ col: colsCount - 1, row: r });
                       }
                     }}
@@ -575,12 +839,18 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
                     const cell = evaluated.get(ref);
                     const isAnchorCell = anchor.col === c && anchor.row === r;
                     const inSelection = isCellInRange(c, r, selectionRange);
+                    const inFormulaPick = formulaPickRange ? isCellInRange(c, r, formulaPickRange) : false;
                     const isMultiRange = !isSingleCellRange(selectionRange);
                     const isEditingHere = editing?.col === c && editing?.row === r;
                     const width = doc.columns[c] ?? DEFAULT_COL_WIDTH;
 
                     const edgeShadows: string[] = [];
-                    if (inSelection && isMultiRange) {
+                    if (inFormulaPick) {
+                      if (r === formulaPickRange!.startRow) edgeShadows.push("inset 0 2px 0 0 #34d399");
+                      if (r === formulaPickRange!.endRow) edgeShadows.push("inset 0 -2px 0 0 #34d399");
+                      if (c === formulaPickRange!.startCol) edgeShadows.push("inset 2px 0 0 0 #34d399");
+                      if (c === formulaPickRange!.endCol) edgeShadows.push("inset -2px 0 0 0 #34d399");
+                    } else if (inSelection && isMultiRange) {
                       if (r === selectionRange.startRow)
                         edgeShadows.push("inset 0 1px 0 0 var(--nuza-accent)");
                       if (r === selectionRange.endRow)
@@ -603,6 +873,16 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
                         onMouseDown={(e) => {
                           if (e.button !== 0) return;
                           if (isEditingHere) return;
+                          if (isFormulaEditing) {
+                            e.preventDefault();
+                            const extendWithShift = e.shiftKey && !!formulaPickRef.current;
+                            const pickAnchor = extendWithShift
+                              ? formulaPickRef.current!.anchor
+                              : { col: c, row: r };
+                            pickFormulaCells(pickAnchor, { col: c, row: r }, extendWithShift);
+                            dragModeRef.current = "formula-cells";
+                            return;
+                          }
                           if (editing) finishEditing(0, 0, true);
                           if (e.shiftKey) {
                             setFocus({ col: c, row: r });
@@ -613,17 +893,21 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
                           dragModeRef.current = "cells";
                         }}
                         onMouseEnter={() => {
-                          if (dragModeRef.current === "cells") {
+                          if (dragModeRef.current === "formula-cells" && formulaPickRef.current) {
+                            pickFormulaCells(formulaPickRef.current.anchor, { col: c, row: r }, true);
+                          } else if (dragModeRef.current === "cells") {
                             setFocus({ col: c, row: r });
                           }
                         }}
                         onDoubleClick={() => startEditing(c, r)}
                         className={`relative h-7 border-b border-r border-[var(--sn-border)]/80 px-2 py-0 text-xs transition-colors ${
-                          isAnchorCell
-                            ? "bg-[var(--nuza-accent)]/15 ring-1 ring-inset ring-[var(--nuza-accent)]"
-                            : inSelection
-                              ? "bg-[var(--nuza-accent)]/10"
-                              : "hover:bg-[var(--sn-contrast-bg)]/35"
+                          inFormulaPick
+                            ? "bg-emerald-500/12"
+                            : isAnchorCell
+                              ? "bg-[var(--nuza-accent)]/15 ring-1 ring-inset ring-[var(--nuza-accent)]"
+                              : inSelection
+                                ? "bg-[var(--nuza-accent)]/10"
+                                : "hover:bg-[var(--sn-contrast-bg)]/35"
                         }`}
                       >
                         {isEditingHere ? (
@@ -631,20 +915,35 @@ function SpreadsheetBody({ path, content, onChange, compact = false }: Spreadshe
                             ref={cellInputRef}
                             type="text"
                             value={editing.draft}
-                            onChange={(e) => setEditing({ col: c, row: r, draft: e.target.value })}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                finishEditing(0, e.shiftKey ? -1 : 1, true);
-                              } else if (e.key === "Tab") {
-                                e.preventDefault();
-                                finishEditing(e.shiftKey ? -1 : 1, 0, true);
-                              } else if (e.key === "Escape") {
-                                e.preventDefault();
-                                finishEditing(0, 0, false);
-                              }
+                            onFocus={(e) => {
+                              activeInputTargetRef.current = "cell";
+                              setCaretPos({
+                                start: e.currentTarget.selectionStart ?? editing.draft.length,
+                                end: e.currentTarget.selectionEnd ?? editing.draft.length,
+                              });
                             }}
-                            onBlur={() => finishEditing(0, 0, true)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              updateDraft(
+                                c,
+                                r,
+                                val,
+                                e.currentTarget.selectionStart ?? val.length,
+                                e.currentTarget.selectionEnd ?? val.length,
+                                "cell"
+                              );
+                            }}
+                            onSelect={(e) => {
+                              setCaretPos({
+                                start: e.currentTarget.selectionStart ?? editing.draft.length,
+                                end: e.currentTarget.selectionEnd ?? editing.draft.length,
+                              });
+                            }}
+                            onKeyDown={(e) => handleEditKeyDown(e, "cell")}
+                            onBlur={(e) => {
+                              if (e.relatedTarget === formulaInputRef.current) return;
+                              finishEditing(0, 0, true);
+                            }}
                             className="h-full w-full bg-transparent font-mono text-xs text-white outline-none"
                           />
                         ) : (

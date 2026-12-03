@@ -92,12 +92,18 @@ struct VaultTypstWorld {
     vault_root: Option<PathBuf>,
     main: FileId,
     source: Source,
+    virtual_assets: HashMap<String, Bytes>,
     files: Mutex<HashMap<FileId, Bytes>>,
     sources: Mutex<HashMap<FileId, Source>>,
 }
 
 impl VaultTypstWorld {
-    fn new(vault: Option<Arc<Vault>>, doc_path: Option<&Path>, text: String) -> Self {
+    fn new(
+        vault: Option<Arc<Vault>>,
+        doc_path: Option<&Path>,
+        text: String,
+        assets: HashMap<String, Vec<u8>>,
+    ) -> Self {
         let vault_root = vault.as_ref().and_then(|v| locked(&v.root).clone());
         let main_vpath = match (&vault_root, doc_path) {
             (Some(root), Some(path)) => {
@@ -112,12 +118,17 @@ impl VaultTypstWorld {
 
         let main = RootedPath::new(VirtualRoot::Project, main_vpath).intern();
         let source = Source::new(main, text);
+        let virtual_assets = assets
+            .into_iter()
+            .map(|(k, v)| (k.trim_start_matches('/').replace('\\', "/"), Bytes::new(v)))
+            .collect();
 
         Self {
             vault,
             vault_root,
             main,
             source,
+            virtual_assets,
             files: Mutex::new(HashMap::new()),
             sources: Mutex::new(HashMap::new()),
         }
@@ -140,6 +151,21 @@ impl VaultTypstWorld {
     fn read_bytes(&self, id: FileId) -> FileResult<Bytes> {
         if id == self.main {
             return Ok(Bytes::from_string(self.source.text().to_string()));
+        }
+        if *id.root() == VirtualRoot::Project {
+            let rel = id
+                .vpath()
+                .get_with_slash()
+                .trim_start_matches('/')
+                .replace('\\', "/");
+            if let Some(asset) = self.virtual_assets.get(&rel) {
+                return Ok(asset.clone());
+            }
+            if let Some(name) = Path::new(&rel).file_name().and_then(|s| s.to_str()) {
+                if let Some(asset) = self.virtual_assets.get(name) {
+                    return Ok(asset.clone());
+                }
+            }
         }
         if let Ok(cache) = self.files.lock() {
             if let Some(cached) = cache.get(&id) {
@@ -260,7 +286,16 @@ pub(crate) fn compile_pdf_in_vault(
     doc_path: Option<&Path>,
     source: String,
 ) -> Result<TypstPdfOutput, String> {
-    let world = VaultTypstWorld::new(vault, doc_path, source);
+    compile_pdf_with_assets(vault, doc_path, source, HashMap::new())
+}
+
+pub(crate) fn compile_pdf_with_assets(
+    vault: Option<Arc<Vault>>,
+    doc_path: Option<&Path>,
+    source: String,
+    virtual_assets: HashMap<String, Vec<u8>>,
+) -> Result<TypstPdfOutput, String> {
+    let world = VaultTypstWorld::new(vault, doc_path, source, virtual_assets);
     let warned = typst::compile::<PagedDocument>(&world);
     let warnings = warned
         .warnings
@@ -287,6 +322,61 @@ pub(crate) fn compile_pdf_in_vault(
     Ok(TypstPdfOutput { pdf, warnings })
 }
 
+fn default_pdf_name(source_path: &str) -> String {
+    let name = Path::new(source_path)
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let lower = name.to_ascii_lowercase();
+    let stem = if lower.ends_with(".sheet.json") && name.len() > ".sheet.json".len() {
+        name[..name.len() - ".sheet.json".len()].to_string()
+    } else if !name.is_empty() {
+        Path::new(&name)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "document".to_string())
+    } else {
+        "document".to_string()
+    };
+    format!("{stem}.pdf")
+}
+
+async fn save_pdf_bytes(
+    window: tauri::WebviewWindow,
+    default_name: String,
+    pdf_bytes: Vec<u8>,
+) -> Result<Option<String>, String> {
+    let picker_win = window.clone();
+    wait_for_picker(|send| {
+        window
+            .dialog()
+            .file()
+            .add_filter("PDF Document", &["pdf"])
+            .set_file_name(&default_name)
+            .save_file(move |target| {
+                let result = match target {
+                    Some(file_path) => {
+                        let out_str = file_path.to_string();
+                        let out_path = PathBuf::from(&out_str);
+                        match write_atomically(&out_path, &pdf_bytes) {
+                            Ok(_) => {
+                                let vault = vault_of(&picker_win);
+                                if within_vault(&vault, &out_path).is_ok() {
+                                    note_changes(&picker_win, &[&out_path]);
+                                }
+                                Ok(Some(out_str))
+                            }
+                            Err(err) => Err(format!("Failed to write PDF: {err}")),
+                        }
+                    }
+                    None => Ok(None),
+                };
+                send(result);
+            });
+    })
+    .await
+}
+
 #[tauri::command]
 pub(crate) async fn compile_typst_pdf(
     window: tauri::WebviewWindow,
@@ -311,41 +401,28 @@ pub(crate) async fn export_typst_pdf(
     let doc_path = (!source_path.trim().is_empty()).then(|| PathBuf::from(&source_path));
     let compiled =
         off_thread(move || compile_pdf_in_vault(Some(vault), doc_path.as_deref(), source)).await?;
+    save_pdf_bytes(window, default_pdf_name(&source_path), compiled.pdf).await
+}
 
-    let default_name = Path::new(&source_path)
-        .file_stem()
-        .map(|s| format!("{}.pdf", s.to_string_lossy()))
-        .unwrap_or_else(|| "document.pdf".to_string());
-
-    let picker_win = window.clone();
-    wait_for_picker(|send| {
-        window
-            .dialog()
-            .file()
-            .add_filter("PDF Document", &["pdf"])
-            .set_file_name(&default_name)
-            .save_file(move |target| {
-                let result = match target {
-                    Some(file_path) => {
-                        let out_str = file_path.to_string();
-                        let out_path = PathBuf::from(&out_str);
-                        match write_atomically(&out_path, &compiled.pdf) {
-                            Ok(_) => {
-                                let vault = vault_of(&picker_win);
-                                if within_vault(&vault, &out_path).is_ok() {
-                                    note_changes(&picker_win, &[&out_path]);
-                                }
-                                Ok(Some(out_str))
-                            }
-                            Err(err) => Err(format!("Failed to write PDF: {err}")),
-                        }
-                    }
-                    None => Ok(None),
-                };
-                send(result);
-            });
+#[tauri::command]
+pub(crate) async fn export_generated_pdf(
+    window: tauri::WebviewWindow,
+    source_path: String,
+    typst_source: String,
+    virtual_assets: Option<HashMap<String, String>>,
+) -> Result<Option<String>, String> {
+    let vault = vault_of(&window);
+    let doc_path = (!source_path.trim().is_empty()).then(|| PathBuf::from(&source_path));
+    let assets_bytes: HashMap<String, Vec<u8>> = virtual_assets
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(k, v)| (k, v.into_bytes()))
+        .collect();
+    let compiled = off_thread(move || {
+        compile_pdf_with_assets(Some(vault), doc_path.as_deref(), typst_source, assets_bytes)
     })
-    .await
+    .await?;
+    save_pdf_bytes(window, default_pdf_name(&source_path), compiled.pdf).await
 }
 
 #[cfg(test)]

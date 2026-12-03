@@ -90,6 +90,7 @@ pub(crate) async fn rename_entry(
         follow_move(&vault, &old, &new_path);
         crate::tags::follow_tag_move(&vault, &old, &new_path);
         crate::vault_meta::follow_pin_move(&vault, &old, &new_path);
+        crate::publish::follow_published_move(&vault, &old, &new_path);
         note_changes(&window, &[&old, &new_path]);
         let moved_to = display_path(&vault, &new_path)
             .to_string_lossy()
@@ -121,6 +122,7 @@ pub(crate) async fn move_entry(
         follow_move(&vault, &old, &new_path);
         crate::tags::follow_tag_move(&vault, &old, &new_path);
         crate::vault_meta::follow_pin_move(&vault, &old, &new_path);
+        crate::publish::follow_published_move(&vault, &old, &new_path);
         note_changes(&window, &[&old, &new_path]);
         let moved_to = display_path(&vault, &new_path)
             .to_string_lossy()
@@ -284,6 +286,7 @@ pub(crate) async fn delete_entry(window: tauri::WebviewWindow, path: String) -> 
             prune_empty_trash_parents(parent.as_deref(), &trash);
             crate::tags::remove_tags_under(&vault, &p);
             crate::vault_meta::remove_pins_under(&vault, &p);
+            crate::publish::remove_published_under(&vault, &p);
             note_changes(&window, &[&p]);
             return Ok(());
         }
@@ -301,6 +304,7 @@ pub(crate) async fn delete_entry(window: tauri::WebviewWindow, path: String) -> 
         follow_move(&vault, &p, &dest);
         crate::tags::follow_tag_move(&vault, &p, &dest);
         crate::vault_meta::follow_pin_move(&vault, &p, &dest);
+        crate::publish::follow_published_move(&vault, &p, &dest);
         note_changes(&window, &[&p, &dest]);
         Ok(())
     })
@@ -350,6 +354,7 @@ pub(crate) async fn restore_entry(
         prune_empty_trash_parents(old_parent.as_deref(), &trash);
         follow_move(&vault, &p, &dest);
         crate::tags::follow_tag_move(&vault, &p, &dest);
+        crate::publish::follow_published_move(&vault, &p, &dest);
         note_changes(&window, &[&p, &dest]);
         Ok(display_path(&vault, &dest).to_string_lossy().into_owned())
     })
@@ -371,6 +376,7 @@ pub(crate) async fn empty_trash(window: tauri::WebviewWindow) -> Result<(), Stri
         #[cfg(any(target_os = "android", target_os = "ios"))]
         fs::remove_dir_all(&trash).map_err(|error| error.to_string())?;
         crate::tags::remove_tags_under(&vault, &trash);
+        crate::publish::remove_published_under(&vault, &trash);
         note_changes(&window, &[&trash]);
         Ok(())
     })

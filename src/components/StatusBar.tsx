@@ -35,8 +35,8 @@ interface StatusBarProps {
   saved: boolean;
   /** The badges' colours, from Settings. */
   colors: VimBarColors;
-  /** Non-null when Column 3 is showing an image or PDF instead of an editor buffer. */
-  viewerKind?: "image" | "pdf" | null;
+  /** Non-null when Column 3 is showing an image, PDF, or spreadsheet instead of a text editor buffer. */
+  viewerKind?: "image" | "pdf" | "spreadsheet" | null;
   /** True when Column 3 currently has no note or file open. */
   noNote?: boolean;
 }
@@ -78,14 +78,22 @@ function StatusBar({
       style={{ background: "var(--nuza-status-bg)" }}
     >
       <div className="flex h-full shrink-0 items-center">
-        <span className="text-xs uppercase px-4 h-full flex shrink-0 items-center w-fit" style={modeStyle}>
-          {modeStyle ? `--${mode}--` : ""}
-        </span>
+        {modeStyle && (
+          <span className="text-xs uppercase px-4 h-full flex shrink-0 items-center w-fit" style={modeStyle}>
+            {`--${mode}--`}
+          </span>
+        )}
         <span className="font-light text-xs text-gray-500 flex items-center gap-3 px-4">
           {noNote ? (
             <span>No note open</span>
           ) : viewerKind ? (
-            <span>{viewerKind === "pdf" ? "PDF viewer" : "Image viewer"}</span>
+            <span>
+              {viewerKind === "pdf"
+                ? "PDF viewer"
+                : viewerKind === "spreadsheet"
+                  ? "Spreadsheet"
+                  : "Image viewer"}
+            </span>
           ) : (
             <>
               {shows("position") && (

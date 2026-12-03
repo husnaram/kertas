@@ -979,6 +979,64 @@ textarea,
   .cm-md-html-block {
     break-inside: avoid;
   }
+
+  .kertas-sheet-print {
+    color: #09090b;
+    background: #ffffff;
+    font-family: var(--nuza-ui-font, Inter, system-ui, sans-serif);
+  }
+
+  .kertas-sheet-print .sheet-print-title {
+    margin: 0 0 10px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #09090b;
+  }
+
+  .kertas-sheet-print table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10.5px;
+  }
+
+  .kertas-sheet-print th,
+  .kertas-sheet-print td {
+    padding: 4px 6px;
+    text-align: left;
+    vertical-align: top;
+    word-break: break-word;
+  }
+
+  .kertas-sheet-print thead th,
+  .kertas-sheet-print .sheet-rowhead {
+    background: #f1f5f9 !important;
+    color: #334155;
+    font-weight: 600;
+    text-align: center;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .kertas-sheet-print.sheet-print-grid th,
+  .kertas-sheet-print.sheet-print-grid td {
+    border: 1px solid #cbd5e1;
+  }
+
+  .kertas-sheet-print.sheet-print-plain th,
+  .kertas-sheet-print.sheet-print-plain td {
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .kertas-sheet-print .sheet-num {
+    text-align: right;
+    font-family: var(--nuza-code-font, ui-monospace, monospace);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kertas-sheet-print .sheet-err {
+    color: #dc2626;
+    font-family: var(--nuza-code-font, ui-monospace, monospace);
+  }
 }
 
 /*

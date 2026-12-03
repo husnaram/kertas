@@ -1093,20 +1093,36 @@ fn local_xml_name(raw: &[u8]) -> String {
 
 fn content_type_for_key(key: &str) -> &'static str {
     let lower = key.to_ascii_lowercase();
-    if lower.ends_with(".md") {
+    if lower.ends_with(".html") || lower.ends_with(".htm") {
+        "text/html; charset=utf-8"
+    } else if lower.ends_with(".css") {
+        "text/css; charset=utf-8"
+    } else if lower.ends_with(".js") || lower.ends_with(".mjs") {
+        "application/javascript; charset=utf-8"
+    } else if lower.ends_with(".md") {
         "text/markdown; charset=utf-8"
-    } else if lower.ends_with(".typ") {
+    } else if lower.ends_with(".typ") || lower.ends_with(".txt") {
         "text/plain; charset=utf-8"
     } else if lower.ends_with(".csv") {
         "text/csv; charset=utf-8"
     } else if lower.ends_with(".json") {
         "application/json"
+    } else if lower.ends_with(".svg") {
+        "image/svg+xml"
     } else if lower.ends_with(".png") {
         "image/png"
     } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
         "image/jpeg"
+    } else if lower.ends_with(".gif") {
+        "image/gif"
     } else if lower.ends_with(".webp") {
         "image/webp"
+    } else if lower.ends_with(".avif") {
+        "image/avif"
+    } else if lower.ends_with(".bmp") {
+        "image/bmp"
+    } else if lower.ends_with(".ico") {
+        "image/x-icon"
     } else if lower.ends_with(".pdf") {
         "application/pdf"
     } else {

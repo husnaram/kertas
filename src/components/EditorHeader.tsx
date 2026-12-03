@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
-import { ChevronDown, PanelLeft, Save } from "lucide-react";
-import { NOTE_PATTERN } from "@/lib/fileIndex";
+import { ChevronDown, PanelLeft, Save, Share2 } from "lucide-react";
+import { NOTE_PATTERN, noteKindOf } from "@/lib/fileIndex";
 import { stripNoteExt } from "@/lib/noteScope";
 import { isMacPlatform } from "@/lib/platform";
 import type { SyncStatusSummary } from "@/lib/sync";
@@ -50,6 +50,11 @@ interface EditorHeaderProps {
   syncStatus?: SyncStatusSummary;
   onSyncNow?: () => void;
   onOpenSyncSettings?: () => void;
+  /** Whether active note currently has an active Publish-to-Web link. */
+  isCurrentPublished?: boolean;
+  onExportPdf?: () => void;
+  onPrint?: () => void;
+  onPublishToWeb?: () => void;
 }
 
 /**
@@ -124,18 +129,71 @@ function EditorHeader({
   syncStatus,
   onSyncNow,
   onOpenSyncSettings,
+  isCurrentPublished = false,
+  onExportPdf,
+  onPrint,
+  onPublishToWeb,
 }: EditorHeaderProps) {
+  const [shareMenu, setShareMenu] = useState<{ x: number; y: number } | null>(null);
   // macOS traffic lights overlay the top-left corner of the window, so Column 3
   // only clears them when Columns 1 & 2 are collapsed, on the right, or in single-note mode.
   const leadingPadding = isMacPlatform() && showTrafficLightPadding ? "pl-24" : "pl-4";
   const isCurrentDirty =
     (hasActiveFile && dirtyPaths.has(currentFile)) || (!!sideFile && dirtyPaths.has(sideFile));
   const saveLabel = isCurrentDirty ? (autoSave ? "Saving…" : "Unsaved") : "Saved";
+  const isCurrentNote = hasActiveFile && NOTE_PATTERN.test(currentFile);
+  const currentKind = noteKindOf(currentFile);
+  const canPrintCurrent = isCurrentNote && (currentKind === "markdown" || currentKind === "spreadsheet");
+
+  const shareItems: ContextMenuItem[] = isCurrentNote
+    ? [
+        ...(onExportPdf ? [{ label: "Export to PDF...", onClick: onExportPdf }] : []),
+        ...(canPrintCurrent && onPrint ? [{ label: "Print...", onClick: onPrint }] : []),
+        ...(onPublishToWeb
+          ? [
+              {
+                label: isCurrentPublished ? "Publish to Web (Live)..." : "Publish to Web...",
+                onClick: onPublishToWeb,
+                divided: true,
+              },
+            ]
+          : []),
+      ]
+    : [];
 
   const actions = (
     <div className="ml-auto flex shrink-0 items-center gap-1.5">
       {syncStatus && onSyncNow && onOpenSyncSettings && (
         <SyncStatusBadge status={syncStatus} onSyncNow={onSyncNow} onOpenSyncSettings={onOpenSyncSettings} />
+      )}
+      {isCurrentNote && shareItems.length > 0 && (
+        <>
+          <button
+            type="button"
+            data-tauri-drag-region="false"
+            title="Share & Export (PDF, Print, Publish to Web)"
+            aria-label="Share and export options"
+            onClick={(event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              setShareMenu({ x: Math.max(8, box.right - 180), y: box.bottom + 4 });
+            }}
+            className="sn-icon-btn relative inline-flex items-center gap-1 px-2 py-1 text-xs"
+          >
+            <Share2 size={13} className={isCurrentPublished ? "text-emerald-400" : undefined} />
+            <span className="hidden lg:inline">Share</span>
+            {isCurrentPublished && (
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" title="Published to web" />
+            )}
+          </button>
+          {shareMenu && (
+            <ContextMenu
+              x={shareMenu.x}
+              y={shareMenu.y}
+              items={shareItems}
+              onClose={() => setShareMenu(null)}
+            />
+          )}
+        </>
       )}
       {(hasActiveFile || !!sideFile) && (
         <>

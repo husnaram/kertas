@@ -852,3 +852,142 @@ export function pasteMatrixIntoRange(
     },
   };
 }
+
+export interface FormulaDefinition {
+  name: string;
+  signature: string;
+  description: string;
+}
+
+/** Built-in formula functions evaluated by `evaluateSheet`. */
+export const SPREADSHEET_FORMULAS: readonly FormulaDefinition[] = [
+  { name: "SUM", signature: "SUM(value1, ...)", description: "Sum of numeric cells or ranges" },
+  { name: "AVERAGE", signature: "AVERAGE(value1, ...)", description: "Arithmetic mean of numeric cells" },
+  { name: "AVG", signature: "AVG(value1, ...)", description: "Alias for AVERAGE" },
+  { name: "COUNT", signature: "COUNT(value1, ...)", description: "Count numeric values in range" },
+  { name: "COUNTA", signature: "COUNTA(value1, ...)", description: "Count non-empty cells in range" },
+  { name: "MIN", signature: "MIN(value1, ...)", description: "Smallest numeric value in range" },
+  { name: "MAX", signature: "MAX(value1, ...)", description: "Largest numeric value in range" },
+  { name: "ABS", signature: "ABS(number)", description: "Absolute value of a number" },
+  { name: "ROUND", signature: "ROUND(number, digits)", description: "Round to decimal digits" },
+  { name: "IF", signature: "IF(cond, then_val, else_val)", description: "Conditional branch" },
+];
+
+export function isFormulaDraft(draft: string): boolean {
+  return draft.startsWith("=");
+}
+
+function isInsideFormulaString(draft: string, upto: number): boolean {
+  let inString = false;
+  for (let i = 1; i < upto && i < draft.length; i++) {
+    if (draft[i] === '"') inString = !inString;
+  }
+  return inString;
+}
+
+export interface FormulaAutocompleteContext {
+  replaceStart: number;
+  replaceEnd: number;
+  query: string;
+  items: FormulaDefinition[];
+}
+
+/**
+ * Resolves whether formula autocomplete suggestions should appear at `caret`.
+ * Immediately after `=`, all available formulas are offered; inside expressions
+ * (`=su`, `=A1+av`, `=SUM(ro`), matching formula names are offered as the user types.
+ */
+export function formulaAutocompleteContext(draft: string, caret: number): FormulaAutocompleteContext | null {
+  if (!isFormulaDraft(draft) || caret < 1) return null;
+  const clampedCaret = Math.min(caret, draft.length);
+  if (isInsideFormulaString(draft, clampedCaret)) return null;
+
+  let start = clampedCaret;
+  while (start > 1 && /[A-Za-z]/.test(draft[start - 1])) {
+    start--;
+  }
+
+  // Digits immediately before letters (e.g. `1e` or `B1x`) are not function names.
+  if (start > 1 && /[0-9]/.test(draft[start - 1])) return null;
+
+  const query = draft.slice(start, clampedCaret);
+  const before = draft.slice(0, start);
+  const trimmedBefore = before.replace(/\s+$/, "");
+  const lastNonSpace = trimmedBefore[trimmedBefore.length - 1] ?? "";
+  if (!["=", "(", ",", "+", "-", "*", "/", "^", "<", ">"].includes(lastNonSpace)) {
+    return null;
+  }
+
+  const isFormulaStart = trimmedBefore === "=";
+  if (query.length === 0 && !isFormulaStart) {
+    return null;
+  }
+
+  const upper = query.toUpperCase();
+  const items =
+    query.length === 0
+      ? [...SPREADSHEET_FORMULAS]
+      : SPREADSHEET_FORMULAS.filter((f) => f.name.startsWith(upper));
+
+  if (items.length === 0) return null;
+
+  return {
+    replaceStart: start,
+    replaceEnd: clampedCaret,
+    query,
+    items,
+  };
+}
+
+/** Inserts `NAME(` over `[replaceStart, replaceEnd]` and places caret inside `(`. */
+export function applyFormulaAutocomplete(
+  draft: string,
+  replaceStart: number,
+  replaceEnd: number,
+  formulaName: string
+): { nextDraft: string; nextCaret: number } {
+  const inserted = `${formulaName}(`;
+  const nextDraft = draft.slice(0, replaceStart) + inserted + draft.slice(replaceEnd);
+  return {
+    nextDraft,
+    nextCaret: replaceStart + inserted.length,
+  };
+}
+
+/** Splices a cell or range reference (e.g. `A1` or `A1:C3`) into a formula draft. */
+export function applyFormulaReference(
+  draft: string,
+  replaceStart: number,
+  replaceEnd: number,
+  refText: string
+): { nextDraft: string; nextStart: number; nextEnd: number } {
+  const safeStart = Math.max(1, Math.min(replaceStart, draft.length));
+  const safeEnd = Math.max(safeStart, Math.min(replaceEnd, draft.length));
+  const nextDraft = draft.slice(0, safeStart) + refText + draft.slice(safeEnd);
+  return {
+    nextDraft,
+    nextStart: safeStart,
+    nextEnd: safeStart + refText.length,
+  };
+}
+
+/**
+ * Balances unclosed opening parentheses at the end of a formula when committing
+ * (e.g. `=SUM(A1:A5` -> `=SUM(A1:A5)`), ignoring parentheses inside strings.
+ */
+export function normalizeFormulaOnCommit(draft: string): string {
+  if (!isFormulaDraft(draft)) return draft;
+  let inString = false;
+  let depth = 0;
+  for (let i = 1; i < draft.length; i++) {
+    const ch = draft[i];
+    if (ch === '"') {
+      inString = !inString;
+    } else if (!inString) {
+      if (ch === "(") depth++;
+      else if (ch === ")" && depth > 0) depth--;
+    }
+  }
+  if (inString || depth <= 0) return draft;
+  return `${draft}${")".repeat(depth)}`;
+}

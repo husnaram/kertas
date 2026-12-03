@@ -1,12 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import {
+  SPREADSHEET_FORMULAS,
+  applyFormulaAutocomplete,
+  applyFormulaReference,
   clearCellRange,
   colIndexToLabel,
   colLabelToIndex,
   createEmptySheet,
   evaluateSheet,
   formatRangeRef,
+  formulaAutocompleteContext,
   isCellInRange,
+  isFormulaDraft,
+  normalizeFormulaOnCommit,
   normalizeRange,
   parseCsv,
   parseSheet,
@@ -135,5 +141,54 @@ describe("spreadsheet multi-select range operations", () => {
     expect(matrixPasted.doc.cells).toEqual({ B2: "x", C2: "y", B3: "1", C3: "2" });
     expect(matrixPasted.nextAnchor).toEqual({ col: 1, row: 1 });
     expect(matrixPasted.nextFocus).toEqual({ col: 2, row: 2 });
+  });
+});
+
+describe("spreadsheet formula autocomplete and cursor reference picking", () => {
+  test("lists all formulas right after '=' and filters by prefix while typing", () => {
+    expect(isFormulaDraft("=SUM(A1)")).toBe(true);
+    expect(isFormulaDraft("123")).toBe(false);
+
+    const all = formulaAutocompleteContext("=", 1);
+    expect(all?.items.length).toBe(SPREADSHEET_FORMULAS.length);
+    expect(all?.query).toBe("");
+
+    const filtered = formulaAutocompleteContext("=av", 3);
+    expect(filtered?.items.map((f) => f.name)).toEqual(["AVERAGE", "AVG"]);
+    expect(filtered?.replaceStart).toBe(1);
+
+    const nested = formulaAutocompleteContext("=SUM(A1:A3)+ro", 14);
+    expect(nested?.items.map((f) => f.name)).toEqual(["ROUND"]);
+    expect(nested?.replaceStart).toBe(12);
+
+    // Cell references and strings do not trigger function autocomplete.
+    expect(formulaAutocompleteContext("=A1", 3)).toBeNull();
+    expect(formulaAutocompleteContext('=IF(A1>0,"SUM', 13)).toBeNull();
+  });
+
+  test("inserts chosen formula with opening parenthesis and splices picked cell ranges", () => {
+    const ctx = formulaAutocompleteContext("=su", 3)!;
+    const inserted = applyFormulaAutocomplete("=su", ctx.replaceStart, ctx.replaceEnd, "SUM");
+    expect(inserted).toEqual({ nextDraft: "=SUM(", nextCaret: 5 });
+
+    // Single cell pick then extended by drag to a multi-cell range.
+    const single = applyFormulaReference(inserted.nextDraft, inserted.nextCaret, inserted.nextCaret, "B2");
+    expect(single).toEqual({ nextDraft: "=SUM(B2", nextStart: 5, nextEnd: 7 });
+
+    const dragged = applyFormulaReference(single.nextDraft, single.nextStart, single.nextEnd, "B2:D5");
+    expect(dragged).toEqual({ nextDraft: "=SUM(B2:D5", nextStart: 5, nextEnd: 10 });
+
+    // Chaining a second range after an operator or comma preserves existing references.
+    const withComma = dragged.nextDraft + ",";
+    const second = applyFormulaReference(withComma, withComma.length, withComma.length, "E1:E3");
+    expect(second).toEqual({ nextDraft: "=SUM(B2:D5,E1:E3", nextStart: 11, nextEnd: 16 });
+  });
+
+  test("auto-closes missing parentheses when committing a formula on Enter", () => {
+    expect(normalizeFormulaOnCommit("=SUM(A1:A5")).toBe("=SUM(A1:A5)");
+    expect(normalizeFormulaOnCommit("=ROUND(AVERAGE(A1:A3")).toBe("=ROUND(AVERAGE(A1:A3))");
+    expect(normalizeFormulaOnCommit("=SUM(A1:A5)")).toBe("=SUM(A1:A5)");
+    expect(normalizeFormulaOnCommit('=IF(A1>0,"(ok","no")')).toBe('=IF(A1>0,"(ok","no")');
+    expect(normalizeFormulaOnCommit("Plain (text")).toBe("Plain (text");
   });
 });

@@ -12,6 +12,11 @@ import NotesListPane, { type NotesListHandle } from "./components/NotesListPane"
 import ImageViewerPane from "./components/ImageViewerPane";
 import PdfViewerPane from "./components/PdfViewerPane";
 import SpreadsheetPane from "./components/SpreadsheetPane";
+import SpreadsheetPrintModal, {
+  SheetPrintView,
+  type SheetPrintIntent,
+} from "./components/SpreadsheetPrintModal";
+import PublishModal from "./components/PublishModal";
 import TypstPane from "./components/TypstPane";
 import SettingsModal, { type SettingsSection } from "./components/SettingsModal";
 import SyncConnectModal from "./components/SyncConnectModal";
@@ -66,7 +71,7 @@ import {
 } from "./hooks/useResizableSidebar";
 import { useNotePreviews } from "./hooks/useNotePreviews";
 import { useTags } from "./hooks/useTags";
-import { isVaultAttachment, type NavScope } from "./lib/noteScope";
+import { isVaultAttachment, stripNoteExt, type NavScope } from "./lib/noteScope";
 import { extractLegacyFrontmatterTags, mergeNoteTagsMap, normalizeTagName } from "./lib/noteTags";
 import { isMarkdownNote, NOTE_PATTERN, NoteKind, noteKindOf } from "./lib/fileIndex";
 import { openerFor } from "./lib/openers";
@@ -92,7 +97,26 @@ import {
   pickAndAttachImages,
   relativePath,
 } from "./lib/media";
-import { isWithin } from "./lib/path";
+import { isWithin, rewritePath } from "./lib/path";
+import { type CellRange, evaluateSheet, isCsvPath, normalizeRange, parseSheet } from "./lib/spreadsheet";
+import {
+  resolveSheetPrintSlice,
+  spreadsheetToTypst,
+  type SheetPrintOptions,
+  type SheetPrintSlice,
+} from "./lib/spreadsheetPrint";
+import { renderMermaidBlocks } from "./lib/mermaidExport";
+import { markdownToTypst } from "./lib/markdownToTypst";
+import {
+  getPublishConfig,
+  listPublishedNotes,
+  publishNote,
+  slugifyNoteName,
+  unpublishNote,
+  type PublishConfigView,
+  type PublishedNoteEntry,
+} from "./lib/publish";
+import { markdownToPublishedHtml, spreadsheetToPublishedHtml } from "./lib/publishHtml";
 import { revealLabel } from "./lib/platform";
 import { tabsToClose } from "./lib/tabLabels";
 import { directoryOf } from "./lib/markdown";
@@ -129,6 +153,7 @@ import {
 
 /** No notes pinned: one list for it, so the sidebar can tell nothing changed. */
 const NO_PINS: string[] = [];
+const NO_PUBLISHED_NOTES: PublishedNoteEntry[] = [];
 
 function App() {
   const [mode, setMode] = useState<string>("normal");
@@ -245,19 +270,25 @@ function App() {
   const [storedPins, setStoredPins] = usePersistedState<PinStore>("pinnedNotes", {});
   const pins = useMemo(() => readPins(storedPins), [storedPins]);
   const [noteTagsOverrides, setNoteTagsOverrides] = useState<ReadonlyMap<string, string[]>>(() => new Map());
-  // Both lists follow a note that is renamed, moved or deleted.
+  // Both lists and active folder scope follow a note or folder that is renamed, moved or deleted.
   const onPathMoved = useCallback(
     (from: string, to: string) => {
       moveRecentFile(from, to);
       setStoredPins((stored) => movePins(readPins(stored), from, to));
+      setScope((prev) =>
+        prev.kind === "folder" && isWithin(prev.path, from)
+          ? { kind: "folder", path: rewritePath(prev.path, from, to) }
+          : prev
+      );
       setNoteTagsOverrides((prev) => {
         if (prev.size === 0) return prev;
         let changed = false;
         const next = new Map<string, string[]>();
         for (const [k, v] of prev) {
-          if (k === from) {
-            next.set(to, v);
-            changed = true;
+          if (isWithin(k, from)) {
+            const moved = rewritePath(k, from, to);
+            next.set(moved, v);
+            if (moved !== k) changed = true;
           } else {
             next.set(k, v);
           }
@@ -271,11 +302,16 @@ function App() {
     (path: string) => {
       forgetRecentFile(path);
       setStoredPins((stored) => forgetPins(readPins(stored), path));
+      setScope((prev) => (prev.kind === "folder" && isWithin(prev.path, path) ? { kind: "all" } : prev));
       setNoteTagsOverrides((prev) => {
-        if (!prev.has(path)) return prev;
-        const next = new Map(prev);
-        next.delete(path);
-        return next;
+        if (prev.size === 0) return prev;
+        let changed = false;
+        const next = new Map<string, string[]>();
+        for (const [k, v] of prev) {
+          if (isWithin(k, path)) changed = true;
+          else next.set(k, v);
+        }
+        return changed ? next : prev;
       });
     },
     [forgetRecentFile, setStoredPins]
@@ -549,18 +585,81 @@ function App() {
   );
   const { notices, dismiss: dismissNotice, hold: noticeHold } = useNotices();
 
+  const [publishConfigState, setPublishConfigState] = useState<{
+    root: string;
+    value: PublishConfigView | null;
+  } | null>(null);
+  const [publishedNotesState, setPublishedNotesState] = useState<{
+    root: string;
+    value: PublishedNoteEntry[];
+  } | null>(null);
+  const publishConfig = rootPath && publishConfigState?.root === rootPath ? publishConfigState.value : null;
+  const publishedNotes = useMemo(
+    () =>
+      rootPath && publishedNotesState?.root === rootPath ? publishedNotesState.value : NO_PUBLISHED_NOTES,
+    [rootPath, publishedNotesState]
+  );
+  const [publishTargetPath, setPublishTargetPath] = useState<string | null>(null);
+  const [sheetPrintModal, setSheetPrintModal] = useState<{
+    path: string;
+    intent: SheetPrintIntent;
+    selectionRange: CellRange;
+  } | null>(null);
+  const [sheetPrintBusy, setSheetPrintBusy] = useState(false);
+  const [sheetPrintPayload, setSheetPrintPayload] = useState<{
+    title: string;
+    slice: SheetPrintSlice;
+    showGridlines: boolean;
+    showHeaders: boolean;
+  } | null>(null);
+  const sheetSelectionRef = useRef<{ path: string; range: CellRange } | null>(null);
+
+  const openSheetPrintModal = useCallback((path: string, intent: SheetPrintIntent) => {
+    const selectionRange =
+      sheetSelectionRef.current?.path === path
+        ? sheetSelectionRef.current.range
+        : normalizeRange({ col: 0, row: 0 }, { col: 0, row: 0 });
+    setSheetPrintModal({ path, intent, selectionRange });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!rootPath || !isTauri()) return;
+    const targetRoot = rootPath;
+    void Promise.all([getPublishConfig(), listPublishedNotes()])
+      .then(([cfg, entries]) => {
+        if (cancelled) return;
+        setPublishConfigState({ root: targetRoot, value: cfg });
+        setPublishedNotesState({ root: targetRoot, value: entries });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [rootPath]);
+
+  const publishedByPath = useMemo(
+    () => new Map(publishedNotes.map((entry) => [entry.path, entry])),
+    [publishedNotes]
+  );
+  const currentPublished = !!currentFile && publishedByPath.has(currentFile);
+
   const handleSyncApplied = useCallback(
     (report: SyncReport) => {
       if (!rootPath) return;
       if (report.metaChanged || report.updatedPaths.length > 0) {
+        const targetRoot = rootPath;
         setNoteTagsOverrides(new Map());
         setTagScanRevision((rev) => rev + 1);
         void readVaultPinsFromDisk()
           .then((syncedPins) => {
-            setStoredPins((stored) => setVaultPinsInStore(readPins(stored), rootPath, syncedPins));
+            setStoredPins((stored) => setVaultPinsInStore(readPins(stored), targetRoot, syncedPins));
           })
           .catch(() => {});
         void hydrateVaultDictionary();
+        void listPublishedNotes()
+          .then((entries) => setPublishedNotesState({ root: targetRoot, value: entries }))
+          .catch(() => {});
       }
     },
     [rootPath, setStoredPins]
@@ -939,6 +1038,247 @@ function App() {
     [openInNewWindow]
   );
 
+  /**
+   * Prints the open note. CodeMirror only draws the lines near the screen, and
+   * draws the whole note while printing - which it learns from `beforeprint`,
+   * an event the native print panel does not always send. So it is sent here
+   * first, and the note is laid out in full before the panel reads it.
+   */
+  const printNote = useCallback(() => {
+    window.dispatchEvent(new Event("beforeprint"));
+    invoke("print_page").catch((error) => report("Couldn't open the print dialog", error));
+  }, []);
+
+  useEffect(() => {
+    if (!sheetPrintPayload) return;
+    const style = document.createElement("style");
+    style.textContent = `@media print { @page { size: ${sheetPrintPayload.slice.resolvedOrientation}; margin: 12mm; } }`;
+    document.head.appendChild(style);
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      style.remove();
+      setSheetPrintPayload(null);
+    };
+    window.addEventListener("afterprint", cleanup, { once: true });
+
+    const frame = requestAnimationFrame(() => {
+      invoke("print_page").catch((error) => {
+        report("Couldn't open the print dialog", error);
+        cleanup();
+      });
+    });
+    const fallback = window.setTimeout(cleanup, 60_000);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(fallback);
+      window.removeEventListener("afterprint", cleanup);
+      style.remove();
+    };
+  }, [sheetPrintPayload]);
+
+  const readNoteContent = useCallback(
+    async (path: string) => {
+      if (path === currentFile) {
+        if (noteKindOf(path) === "markdown") {
+          return editorView?.state.doc.toString() ?? "";
+        }
+        return textContents.get(currentFile) ?? "";
+      }
+      if (path === sideFile && noteKindOf(path) === "markdown" && sideView) {
+        return sideView.state.doc.toString();
+      }
+      return invoke<string>("read_file", { path });
+    },
+    [currentFile, sideFile, editorView, sideView, textContents]
+  );
+
+  const handleExportNotePdf = useCallback(
+    async (targetPath?: string) => {
+      const path = targetPath ?? currentFile;
+      if (!path || !NOTE_PATTERN.test(path)) return;
+      const kind = noteKindOf(path);
+
+      if (kind === "spreadsheet") {
+        openSheetPrintModal(path, "pdf");
+        return;
+      }
+
+      try {
+        const content = await readNoteContent(path);
+        if (kind === "typst") {
+          const saved = await invoke<string | null>("export_typst_pdf", {
+            sourcePath: path,
+            source: content,
+          });
+          if (saved) report(`Exported PDF to ${fileNameOf(saved)}`);
+          return;
+        }
+
+        const mermaidSvgs = await renderMermaidBlocks(content, { forPdf: true });
+        const { typstSource, virtualAssets } = markdownToTypst(content, {
+          notePath: path,
+          rootPath,
+          vaultFiles: fileIndex.files.map((f) => f.path),
+          vaultNotes: fileIndex.notes,
+          mermaidSvgs,
+        });
+        const saved = await invoke<string | null>("export_generated_pdf", {
+          sourcePath: path,
+          typstSource,
+          virtualAssets,
+        });
+        if (saved) report(`Exported PDF to ${fileNameOf(saved)}`);
+      } catch (error) {
+        report("Couldn't export PDF", error);
+      }
+    },
+    [currentFile, openSheetPrintModal, readNoteContent, rootPath, fileIndex]
+  );
+
+  const handlePrintNoteAction = useCallback(
+    async (targetPath?: string) => {
+      const path = targetPath ?? currentFile;
+      if (!path || !NOTE_PATTERN.test(path)) return;
+      const kind = noteKindOf(path);
+
+      if (kind === "spreadsheet") {
+        openSheetPrintModal(path, "print");
+        return;
+      }
+      if (kind === "typst") {
+        void handleExportNotePdf(path);
+        return;
+      }
+
+      if (path !== currentFile) {
+        await selectFile(path);
+        requestAnimationFrame(() => printNote());
+      } else {
+        printNote();
+      }
+    },
+    [currentFile, openSheetPrintModal, handleExportNotePdf, selectFile, printNote]
+  );
+
+  const handleConfirmSheetPrint = useCallback(
+    async (intent: SheetPrintIntent, options: SheetPrintOptions) => {
+      if (!sheetPrintModal) return;
+      const { path, selectionRange } = sheetPrintModal;
+      setSheetPrintBusy(true);
+      try {
+        const raw = await readNoteContent(path);
+        const doc = parseSheet(raw, isCsvPath(path)).doc;
+        const evaluated = evaluateSheet(doc);
+        const title = path === UNTITLED_FILE ? "Untitled" : stripNoteExt(fileNameOf(path));
+
+        if (intent === "pdf") {
+          const typstSource = spreadsheetToTypst(doc, evaluated, title, selectionRange, options);
+          const saved = await invoke<string | null>("export_generated_pdf", {
+            sourcePath: path,
+            typstSource,
+            virtualAssets: {},
+          });
+          setSheetPrintModal(null);
+          if (saved) report(`Exported PDF to ${fileNameOf(saved)}`);
+          return;
+        }
+
+        const slice = resolveSheetPrintSlice(doc, evaluated, selectionRange, options);
+        setSheetPrintModal(null);
+        setSheetPrintPayload({
+          title,
+          slice,
+          showGridlines: options.showGridlines,
+          showHeaders: options.showHeaders,
+        });
+      } catch (error) {
+        report(intent === "pdf" ? "Couldn't export PDF" : "Couldn't prepare spreadsheet print", error);
+      } finally {
+        setSheetPrintBusy(false);
+      }
+    },
+    [sheetPrintModal, readNoteContent]
+  );
+
+  const handlePublishNoteSubmit = useCallback(
+    async (slug: string): Promise<PublishedNoteEntry> => {
+      if (!publishTargetPath) throw new Error("No note selected");
+      const path = publishTargetPath;
+      const targetRoot = rootPath;
+      const kind = noteKindOf(path);
+      const raw = await readNoteContent(path);
+      const noteTitle = path === UNTITLED_FILE ? "Untitled" : stripNoteExt(fileNameOf(path));
+
+      let result: PublishedNoteEntry;
+      if (kind === "typst") {
+        result = await publishNote({
+          notePath: path,
+          noteKind: "typst",
+          slug,
+          typstSource: raw,
+          assets: [],
+        });
+      } else if (kind === "spreadsheet") {
+        const doc = parseSheet(raw, isCsvPath(path)).doc;
+        const evaluated = evaluateSheet(doc);
+        const htmlContent = spreadsheetToPublishedHtml({ doc, evaluated, title: noteTitle });
+        result = await publishNote({
+          notePath: path,
+          noteKind: "spreadsheet",
+          slug,
+          htmlContent,
+          assets: [],
+        });
+      } else {
+        const cleanSlug = slugifyNoteName(slug);
+        const mermaidSvgs = await renderMermaidBlocks(raw, { forPdf: false, dark: false });
+        const { html, assets } = await markdownToPublishedHtml({
+          markdown: raw,
+          notePath: path,
+          noteTitle,
+          slug: cleanSlug,
+          rootPath,
+          vaultFiles: fileIndex.files.map((f) => f.path),
+          vaultNotes: fileIndex.notes,
+          publishedNotes,
+          mermaidSvgs,
+          renderMathSvg: async (source, block) => {
+            try {
+              return await invoke<string>("render_typst_math", { source, block });
+            } catch {
+              return null;
+            }
+          },
+        });
+        result = await publishNote({
+          notePath: path,
+          noteKind: "markdown",
+          slug: cleanSlug,
+          htmlContent: html,
+          assets,
+        });
+      }
+
+      const nextList = await listPublishedNotes().catch(() => null);
+      if (nextList && targetRoot) setPublishedNotesState({ root: targetRoot, value: nextList });
+      return result;
+    },
+    [publishTargetPath, readNoteContent, rootPath, fileIndex, publishedNotes]
+  );
+
+  const handleUnpublishNote = useCallback(
+    async (notePath: string) => {
+      const targetRoot = rootPath;
+      await unpublishNote(notePath);
+      const nextList = await listPublishedNotes().catch(() => null);
+      if (nextList && targetRoot) setPublishedNotesState({ root: targetRoot, value: nextList });
+    },
+    [rootPath]
+  );
+
   /** Where a tab's own menu is open, and for which tab. */
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const openTabMenu = useCallback((path: string, x: number, y: number) => setTabMenu({ x, y, path }), []);
@@ -966,7 +1306,18 @@ function App() {
                 ? [{ label: "Open to the Side", onClick: () => void openToSide(path) }]
                 : []),
               ...(NOTE_PATTERN.test(path)
-                ? [{ label: "Move to New Window", onClick: () => void openInNewWindow(path, true) }]
+                ? [
+                    { label: "Move to New Window", onClick: () => void openInNewWindow(path, true) },
+                    {
+                      label: "Export to PDF...",
+                      onClick: () => void handleExportNotePdf(path),
+                      divided: true,
+                    },
+                    ...(noteKindOf(path) === "markdown" || noteKindOf(path) === "spreadsheet"
+                      ? [{ label: "Print...", onClick: () => void handlePrintNoteAction(path) }]
+                      : []),
+                    { label: "Publish to Web...", onClick: () => setPublishTargetPath(path) },
+                  ]
                 : []),
               { label: "Rename", onClick: () => startTabRename(path) },
               {
@@ -998,6 +1349,8 @@ function App() {
       closeSide,
       openToSide,
       openInNewWindow,
+      handleExportNotePdf,
+      handlePrintNoteAction,
       startTabRename,
     ]
   );
@@ -1225,17 +1578,6 @@ function App() {
     [editorView, sideView]
   );
 
-  /**
-   * Prints the open note. CodeMirror only draws the lines near the screen, and
-   * draws the whole note while printing - which it learns from `beforeprint`,
-   * an event the native print panel does not always send. So it is sent here
-   * first, and the note is laid out in full before the panel reads it.
-   */
-  const printNote = useCallback(() => {
-    window.dispatchEvent(new Event("beforeprint"));
-    invoke("print_page").catch((error) => report("Couldn't open the print dialog", error));
-  }, []);
-
   const keymapHandlers = useMemo(
     () => ({
       "toggle-sidebar": () => {
@@ -1292,7 +1634,7 @@ function App() {
       "toggle-bold": () => format(toggleBold),
       "toggle-italic": () => format(toggleItalic),
       "insert-link": () => format(insertLink),
-      "print-note": printNote,
+      "print-note": () => void handlePrintNoteAction(),
       "next-heading": () => moveByHeading(nextHeading),
       "previous-heading": () => moveByHeading(previousHeading),
     }),
@@ -1307,7 +1649,7 @@ function App() {
       reopenClosedTab,
       toggleSidebar,
       format,
-      printNote,
+      handlePrintNoteAction,
       moveByHeading,
       handleCreateNote,
       retrace,
@@ -1352,8 +1694,26 @@ function App() {
         shortcut: "",
         run: () => void handleCreateNote(sidebarRef.current?.newNoteFolder(), "typst"),
       },
+      ...(hasActiveFile && NOTE_PATTERN.test(currentFile)
+        ? [
+            {
+              id: "export-pdf",
+              title: "Export Note to PDF...",
+              description: "Export the open note (Markdown, Typst, or Spreadsheet) to PDF",
+              shortcut: "",
+              run: () => void handleExportNotePdf(),
+            },
+            {
+              id: "publish-web",
+              title: "Publish Note to Web...",
+              description: "Share the open note as a public web page or PDF via S3 / Cloudflare R2",
+              shortcut: "",
+              run: () => setPublishTargetPath(currentFile),
+            },
+          ]
+        : []),
     ],
-    [keymapHandlers, keymapBindings, handleCreateNote]
+    [keymapHandlers, keymapBindings, handleCreateNote, hasActiveFile, currentFile, handleExportNotePdf]
   );
 
   /** Does what an action's keys would, for something on screen that offers it. */
@@ -1449,9 +1809,9 @@ function App() {
       {zen && <ZenBar keys={formatBinding(keymapBindings["toggle-zen-mode"])} onExit={() => setZen(false)} />}
 
       <div
-        className={`flex-1 min-h-0 flex w-full relative z-20 print:block print:p-0 ${
-          sidebarSide === "right" ? "flex-row-reverse" : ""
-        }`}
+        className={`flex-1 min-h-0 flex w-full relative z-20 ${
+          sheetPrintPayload ? "print:hidden" : "print:block print:p-0"
+        } ${sidebarSide === "right" ? "flex-row-reverse" : ""}`}
       >
         {/* Backdrop when Columns 1 & 2 act as a slide-over drawer on compact screens. */}
         {responsive.overlayDrawer && drawerOpen && (
@@ -1639,6 +1999,9 @@ function App() {
                   onDelete={deleteEntry}
                   onRestore={restoreEntry}
                   onEmptyTrash={emptyTrash}
+                  onExportNotePdf={(path) => void handleExportNotePdf(path)}
+                  onPrintNote={(path) => void handlePrintNoteAction(path)}
+                  onPublishNote={(path) => setPublishTargetPath(path)}
                   width={responsive.notesListWidth}
                   side={sidebarSide}
                   isResizing={isResizingNotes}
@@ -1684,6 +2047,10 @@ function App() {
                 syncStatus={syncStatus}
                 onSyncNow={() => void triggerSync()}
                 onOpenSyncSettings={openSyncSettings}
+                isCurrentPublished={currentPublished}
+                onExportPdf={() => void handleExportNotePdf()}
+                onPrint={() => void handlePrintNoteAction()}
+                onPublishToWeb={() => currentFile && setPublishTargetPath(currentFile)}
               />
             </div>
           </div>
@@ -1797,6 +2164,9 @@ function App() {
                   path={currentFile}
                   content={textContents.get(currentFile) ?? ""}
                   onChange={updateTextDocument}
+                  onSelectionChange={(range) => {
+                    sheetSelectionRef.current = { path: currentFile, range };
+                  }}
                 />
               )}
               {isTypstMain && (
@@ -1910,7 +2280,15 @@ function App() {
                   saved={!dirtyPaths.has(currentFile)}
                   colors={vimBarPalette}
                   viewerKind={
-                    hasActiveFile && !isEditorMain ? (currentOpener === "pdf" ? "pdf" : "image") : null
+                    !hasActiveFile
+                      ? null
+                      : isSpreadsheetMain
+                        ? "spreadsheet"
+                        : !isEditorMain
+                          ? currentOpener === "pdf"
+                            ? "pdf"
+                            : "image"
+                          : null
                   }
                   noNote={!hasActiveFile}
                 />
@@ -1920,7 +2298,15 @@ function App() {
                   notePath={notePath}
                   saved={!dirtyPaths.has(currentFile)}
                   viewerKind={
-                    hasActiveFile && !isEditorMain ? (currentOpener === "pdf" ? "pdf" : "image") : null
+                    !hasActiveFile
+                      ? null
+                      : isSpreadsheetMain
+                        ? "spreadsheet"
+                        : !isEditorMain
+                          ? currentOpener === "pdf"
+                            ? "pdf"
+                            : "image"
+                          : null
                   }
                   noNote={!hasActiveFile}
                 />
@@ -1996,6 +2382,10 @@ function App() {
         }}
         onTriggerSync={triggerSync}
         onOpenConnectRemote={() => setIsConnectRemoteOpen(true)}
+        publishConfig={publishConfig}
+        onPublishConfigChange={(next) => {
+          if (rootPath) setPublishConfigState({ root: rootPath, value: next });
+        }}
         autoSave={autoSave}
         setAutoSave={setAutoSave}
         vimEnabled={vimEnabled}
@@ -2046,6 +2436,51 @@ function App() {
         resetAllKeymaps={resetAllKeymaps}
         appVersion={appVersion}
       />
+
+      {sheetPrintPayload && (
+        <SheetPrintView
+          title={sheetPrintPayload.title}
+          slice={sheetPrintPayload.slice}
+          showGridlines={sheetPrintPayload.showGridlines}
+          showHeaders={sheetPrintPayload.showHeaders}
+        />
+      )}
+
+      {sheetPrintModal && (
+        <SpreadsheetPrintModal
+          isOpen
+          intent={sheetPrintModal.intent}
+          title={
+            sheetPrintModal.path === UNTITLED_FILE
+              ? "Untitled"
+              : stripNoteExt(fileNameOf(sheetPrintModal.path))
+          }
+          selectionRange={sheetPrintModal.selectionRange}
+          busy={sheetPrintBusy}
+          onClose={() => setSheetPrintModal(null)}
+          onConfirm={(intent, options) => void handleConfirmSheetPrint(intent, options)}
+        />
+      )}
+
+      {publishTargetPath && (
+        <PublishModal
+          isOpen
+          notePath={publishTargetPath}
+          noteTitle={
+            publishTargetPath === UNTITLED_FILE ? "Untitled" : stripNoteExt(fileNameOf(publishTargetPath))
+          }
+          noteKind={noteKindOf(publishTargetPath)}
+          publishConfig={publishConfig}
+          existingRecord={publishedByPath.get(publishTargetPath) ?? null}
+          onClose={() => setPublishTargetPath(null)}
+          onOpenSettings={() => {
+            setSettingsSection("publish");
+            setIsSettingsOpen(true);
+          }}
+          onPublish={handlePublishNoteSubmit}
+          onUnpublish={handleUnpublishNote}
+        />
+      )}
     </main>
   );
 }
