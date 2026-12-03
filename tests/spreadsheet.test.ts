@@ -1,17 +1,24 @@
 import { describe, expect, test } from "bun:test";
 import {
+  MAX_COL_WIDTH,
+  MIN_COL_WIDTH,
   SPREADSHEET_FORMULAS,
   applyFormulaAutocomplete,
   applyFormulaReference,
+  autoFitColumns,
+  buildSelectionCopyPayload,
   clearCellRange,
   colIndexToLabel,
   colLabelToIndex,
+  computeAutoFitColumnWidth,
   createEmptySheet,
   evaluateSheet,
+  formatIdrAccounting,
   formatRangeRef,
   formulaAutocompleteContext,
   isCellInRange,
   isFormulaDraft,
+  isRangeFormattedIdr,
   normalizeFormulaOnCommit,
   normalizeRange,
   parseCsv,
@@ -22,6 +29,7 @@ import {
   serializeSheet,
   sheetFromCsv,
   shiftSheetAxis,
+  toggleCellRangeIdrFormat,
 } from "../src/lib/spreadsheet";
 
 describe("spreadsheet coordinates and CSV", () => {
@@ -190,5 +198,135 @@ describe("spreadsheet formula autocomplete and cursor reference picking", () => 
     expect(normalizeFormulaOnCommit("=SUM(A1:A5)")).toBe("=SUM(A1:A5)");
     expect(normalizeFormulaOnCommit('=IF(A1>0,"(ok","no")')).toBe('=IF(A1>0,"(ok","no")');
     expect(normalizeFormulaOnCommit("Plain (text")).toBe("Plain (text");
+  });
+});
+
+describe("spreadsheet Indonesian Rupiah (Accounting) format", () => {
+  test("formats integers without ,00, fractional decimals with comma, zero as '-', and negatives in parentheses", () => {
+    expect(formatIdrAccounting(1500000)).toEqual({
+      display: "Rp 1.500.000",
+      accounting: { prefix: "Rp", value: "1.500.000" },
+    });
+    expect(formatIdrAccounting(1500000.5)).toEqual({
+      display: "Rp 1.500.000,5",
+      accounting: { prefix: "Rp", value: "1.500.000,5" },
+    });
+    expect(formatIdrAccounting(1250.75)).toEqual({
+      display: "Rp 1.250,75",
+      accounting: { prefix: "Rp", value: "1.250,75" },
+    });
+    expect(formatIdrAccounting(0)).toEqual({
+      display: "Rp -",
+      accounting: { prefix: "Rp", value: "-" },
+    });
+    expect(formatIdrAccounting(-250000)).toEqual({
+      display: "Rp (250.000)",
+      accounting: { prefix: "Rp", value: "(250.000)" },
+    });
+  });
+
+  test("keeps formulas unformatted unless explicitly toggled and keeps math evaluation numeric", () => {
+    const doc = createEmptySheet();
+    doc.cells["A1"] = "1000000";
+    doc.cells["A2"] = "500000";
+    doc.cells["A3"] = "Judul";
+    doc.cells["A4"] = "=SUM(A1:A2)";
+    doc.cells["A5"] = "=A1 * 2";
+    doc.formats = { A1: "idr", A2: "idr", A3: "idr", A5: "idr" };
+
+    const evalMap = evaluateSheet(doc);
+    expect(evalMap.get("A1")?.accounting).toEqual({ prefix: "Rp", value: "1.000.000" });
+    expect(evalMap.get("A2")?.accounting).toEqual({ prefix: "Rp", value: "500.000" });
+    // Text header stays plain even if column was formatted IDR.
+    expect(evalMap.get("A3")?.display).toBe("Judul");
+    expect(evalMap.get("A3")?.accounting).toBeUndefined();
+    // Unformatted formula stays plain even when summing IDR cells.
+    expect(evalMap.get("A4")?.display).toBe("1500000");
+    expect(evalMap.get("A4")?.accounting).toBeUndefined();
+    // Explicitly formatted formula displays Accounting IDR.
+    expect(evalMap.get("A5")?.accounting).toEqual({ prefix: "Rp", value: "2.000.000" });
+  });
+
+  test("toggles IDR across ranges, clears both content and format on Delete, shifts with rows/cols, and round-trips JSON", () => {
+    let doc = createEmptySheet();
+    doc.cells["A1"] = "25000";
+    doc.cells["A2"] = "75000";
+    const colRange = normalizeRange({ col: 0, row: 0 }, { col: 0, row: 1 });
+
+    expect(isRangeFormattedIdr(doc, colRange)).toBe(false);
+    doc = toggleCellRangeIdrFormat(doc, colRange);
+    expect(doc.formats).toEqual({ A1: "idr", A2: "idr" });
+    expect(isRangeFormattedIdr(doc, colRange)).toBe(true);
+
+    // Round-trip serialization preserves formats.
+    const reparsed = parseSheet(serializeSheet(doc));
+    expect(reparsed.doc.formats).toEqual({ A1: "idr", A2: "idr" });
+
+    // Inserting row above shifts formats together with cell values.
+    const shifted = shiftSheetAxis(doc, "row", 0, 1);
+    expect(shifted.formats).toEqual({ A2: "idr", A3: "idr" });
+
+    // Delete resets cell content AND strips IDR format back to plain.
+    const cleared = clearCellRange(doc, normalizeRange({ col: 0, row: 0 }, { col: 0, row: 0 }));
+    expect(cleared.changed).toBe(true);
+    expect(cleared.doc.cells).toEqual({ A2: "75000" });
+    expect(cleared.doc.formats).toEqual({ A2: "idr" });
+
+    // Toggling IDR off clears the remaining cell format.
+    const toggledOff = toggleCellRangeIdrFormat(cleared.doc, colRange);
+    expect(toggledOff.formats).toBeUndefined();
+  });
+
+  test("preserves raw values and IDR format on internal copy/paste payload", () => {
+    const doc = createEmptySheet();
+    doc.cells["A1"] = "50000";
+    doc.formats = { A1: "idr" };
+    const evalMap = evaluateSheet(doc);
+
+    const payload = buildSelectionCopyPayload(
+      doc,
+      evalMap,
+      normalizeRange({ col: 0, row: 0 }, { col: 0, row: 0 })
+    );
+    expect(payload.tsv).toBe("Rp 50.000");
+
+    const pasted = pasteMatrixIntoRange(
+      doc,
+      normalizeRange({ col: 1, row: 0 }, { col: 1, row: 0 }),
+      payload.rawRows,
+      payload.formatRows
+    );
+    expect(pasted.doc.cells["B1"]).toBe("50000");
+    expect(pasted.doc.formats?.["B1"]).toBe("idr");
+  });
+});
+
+describe("spreadsheet column auto-fit width", () => {
+  test("clamps empty columns to MIN_COL_WIDTH and widens up to MAX_COL_WIDTH for wide text and IDR values", () => {
+    const doc = createEmptySheet();
+    doc.cells["B1"] = "1500000000";
+    doc.formats = { B1: "idr" };
+    doc.cells["C1"] = "Keterangan transaksi pengeluaran operasional kantor bulanan yang cukup panjang sekali";
+    doc.cells["D1"] = "X".repeat(200);
+    const evalMap = evaluateSheet(doc);
+
+    const emptyWidth = computeAutoFitColumnWidth(doc, evalMap, 0);
+    expect(emptyWidth).toBe(MIN_COL_WIDTH);
+
+    const idrWidth = computeAutoFitColumnWidth(doc, evalMap, 1);
+    expect(idrWidth).toBeGreaterThan(128);
+
+    const wideWidth = computeAutoFitColumnWidth(doc, evalMap, 2);
+    expect(wideWidth).toBeGreaterThan(420);
+    expect(wideWidth).toBeLessThanOrEqual(MAX_COL_WIDTH);
+
+    const cappedWidth = computeAutoFitColumnWidth(doc, evalMap, 3);
+    expect(cappedWidth).toBe(MAX_COL_WIDTH);
+
+    const multi = autoFitColumns(doc, evalMap, [0, 1, 2]);
+    expect(multi.changed).toBe(true);
+    expect(multi.doc.columns[0]).toBe(emptyWidth);
+    expect(multi.doc.columns[1]).toBe(idrWidth);
+    expect(multi.doc.columns[2]).toBe(wideWidth);
   });
 });

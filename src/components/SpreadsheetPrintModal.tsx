@@ -48,14 +48,23 @@ export function SheetPrintView({
           {slice.rows.map((row) => (
             <tr key={row.rowLabel}>
               {showHeaders && <th className="sheet-rowhead">{row.rowLabel}</th>}
-              {row.cells.map((cell, idx) => (
-                <td
-                  key={idx}
-                  className={cell.hasError ? "sheet-err" : cell.isNumeric ? "sheet-num" : undefined}
-                >
-                  {cell.display}
-                </td>
-              ))}
+              {row.cells.map((cell, idx) =>
+                cell.accounting ? (
+                  <td key={idx} className="sheet-acct">
+                    <span className="sheet-acct-wrap">
+                      <span>{cell.accounting.prefix}</span>
+                      <span>{cell.accounting.value}</span>
+                    </span>
+                  </td>
+                ) : (
+                  <td
+                    key={idx}
+                    className={cell.hasError ? "sheet-err" : cell.isNumeric ? "sheet-num" : undefined}
+                  >
+                    {cell.display}
+                  </td>
+                )
+              )}
             </tr>
           ))}
         </tbody>

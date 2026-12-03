@@ -1033,6 +1033,19 @@ textarea,
     font-variant-numeric: tabular-nums;
   }
 
+  .kertas-sheet-print .sheet-acct {
+    font-family: var(--nuza-code-font, ui-monospace, monospace);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .kertas-sheet-print .sheet-acct-wrap {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
   .kertas-sheet-print .sheet-err {
     color: #dc2626;
     font-family: var(--nuza-code-font, ui-monospace, monospace);

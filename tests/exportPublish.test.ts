@@ -187,4 +187,39 @@ describe("Publish to Web HTML generation & slug helpers", () => {
     expect(html).toContain("Stok — Kertas");
     expect(html).toContain(">5</td>");
   });
+
+  test("renders IDR accounting format in Typst PDF, Print HTML, and Published HTML", () => {
+    const doc = createEmptySheet();
+    doc.cells["A1"] = "1500000";
+    doc.cells["A2"] = "-250000";
+    doc.cells["A3"] = "0";
+    doc.formats = { A1: "idr", A2: "idr", A3: "idr" };
+    const evaluated = evaluateSheet(doc);
+    const sel = { startCol: 0, endCol: 0, startRow: 0, endRow: 2 };
+
+    const typst = spreadsheetToTypst(doc, evaluated, "Keuangan", sel, {
+      scope: "sheet",
+      orientation: "portrait",
+      showGridlines: true,
+      showHeaders: false,
+    });
+    expect(typst).toContain("#box(width: 100%)[Rp #h(1fr) 1.500.000]");
+    expect(typst).toContain("#box(width: 100%)[Rp #h(1fr) (250.000)]");
+    expect(typst).toContain("#box(width: 100%)[Rp #h(1fr) -]");
+
+    const printHtml = spreadsheetToPrintHtml(doc, evaluated, "Keuangan", sel, {
+      scope: "sheet",
+      orientation: "portrait",
+      showGridlines: true,
+      showHeaders: true,
+    });
+    expect(printHtml.html).toContain('class="sheet-acct"');
+    expect(printHtml.html).toContain("<span>Rp</span><span>1.500.000</span>");
+    expect(printHtml.html).toContain("<span>Rp</span><span>(250.000)</span>");
+    expect(printHtml.html).toContain("<span>Rp</span><span>-</span>");
+
+    const pubHtml = spreadsheetToPublishedHtml({ doc, evaluated, title: "Keuangan" });
+    expect(pubHtml).toContain('class="kertas-sheet-acct"');
+    expect(pubHtml).toContain("<span>Rp</span><span>1.500.000</span>");
+  });
 });

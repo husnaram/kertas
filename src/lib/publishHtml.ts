@@ -418,6 +418,8 @@ function wrapStandalonePage(params: {
     .kertas-sheet-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
     .kertas-sheet-table { margin: 0; width: 100%; font-size: 0.86rem; }
     .kertas-sheet-num { text-align: right; font-family: ui-monospace, monospace; }
+    .kertas-sheet-acct { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .kertas-sheet-acct-wrap { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
     .kertas-sheet-err { color: #ef4444; font-family: ui-monospace, monospace; }
     .kertas-sheet-corner { width: 2.5rem; text-align: center; color: var(--muted); }
     .kertas-math-block, .kertas-mermaid { margin: 1.25rem 0; overflow-x: auto; text-align: center; }
@@ -697,8 +699,14 @@ export function spreadsheetToPublishedHtml(params: {
     const tds: string[] = [`<th class="kertas-sheet-corner">${r + 1}</th>`];
     for (let c = used.startCol; c <= used.endCol; c++) {
       const cell = params.evaluated.get(formatCellRef(c, r));
-      const cls = cell?.error ? "kertas-sheet-err" : cell?.isNumeric ? "kertas-sheet-num" : "";
-      tds.push(`<td${cls ? ` class="${cls}"` : ""}>${escapeHtml(cell?.display ?? "")}</td>`);
+      if (cell?.accounting) {
+        tds.push(
+          `<td class="kertas-sheet-acct"><span class="kertas-sheet-acct-wrap"><span>${escapeHtml(cell.accounting.prefix)}</span><span>${escapeHtml(cell.accounting.value)}</span></span></td>`
+        );
+      } else {
+        const cls = cell?.error ? "kertas-sheet-err" : cell?.isNumeric ? "kertas-sheet-num" : "";
+        tds.push(`<td${cls ? ` class="${cls}"` : ""}>${escapeHtml(cell?.display ?? "")}</td>`);
+      }
     }
     rows.push(`<tr>${tds.join("")}</tr>`);
   }

@@ -5,14 +5,22 @@
 
 export const DEFAULT_COL_WIDTH = 128;
 export const MIN_COL_WIDTH = 56;
-export const MAX_COL_WIDTH = 420;
+export const MAX_COL_WIDTH = 600;
 export const MIN_GRID_ROWS = 25;
 export const MIN_GRID_COLS = 10;
+
+export type CellFormatKind = "idr";
+
+export interface AccountingParts {
+  prefix: "Rp";
+  value: string;
+}
 
 export interface SheetDocument {
   version: 1;
   columns: Record<number, number>;
   cells: Record<string, string>;
+  formats?: Record<string, CellFormatKind>;
   rowCount?: number;
   colCount?: number;
 }
@@ -26,6 +34,8 @@ export interface EvaluatedCell {
   error?: string;
   isFormula: boolean;
   isNumeric: boolean;
+  format?: CellFormatKind;
+  accounting?: AccountingParts;
 }
 
 export function createEmptySheet(): SheetDocument {
@@ -216,11 +226,22 @@ export function parseSheet(raw: string, csv = false): { doc: SheetDocument; erro
         }
       }
     }
+    const formats: Record<string, CellFormatKind> = {};
+    if (obj.formats && typeof obj.formats === "object") {
+      for (const [k, v] of Object.entries(obj.formats as Record<string, unknown>)) {
+        const pos = parseCellRef(k);
+        if (!pos) continue;
+        if (v === "idr") {
+          formats[formatCellRef(pos.col, pos.row)] = "idr";
+        }
+      }
+    }
     return {
       doc: {
         version: 1,
         columns,
         cells,
+        ...(Object.keys(formats).length > 0 ? { formats } : {}),
         rowCount:
           typeof obj.rowCount === "number" && obj.rowCount >= MIN_GRID_ROWS
             ? Math.min(2000, Math.round(obj.rowCount))
@@ -248,10 +269,17 @@ export function serializeSheet(doc: SheetDocument, csv = false): string {
   for (const [k, v] of Object.entries(doc.cells)) {
     if (v !== "") cleanCells[k] = v;
   }
+  const cleanFormats: Record<string, CellFormatKind> = {};
+  if (doc.formats) {
+    for (const [k, v] of Object.entries(doc.formats)) {
+      if (v === "idr") cleanFormats[k] = "idr";
+    }
+  }
   const payload: SheetDocument = {
     version: 1,
     columns: doc.columns,
     cells: cleanCells,
+    ...(Object.keys(cleanFormats).length > 0 ? { formats: cleanFormats } : {}),
     ...(doc.rowCount && doc.rowCount > MIN_GRID_ROWS ? { rowCount: doc.rowCount } : {}),
     ...(doc.colCount && doc.colCount > MIN_GRID_COLS ? { colCount: doc.colCount } : {}),
   };
@@ -379,6 +407,33 @@ function formatNumber(n: number): string {
   return String(Object.is(rounded, -0) ? 0 : rounded);
 }
 
+/**
+ * Formats a finite numeric value in Indonesian Rupiah Accounting style:
+ * thousands separated by `.`, decimal comma `,` only for fractional values
+ * (omits `,00` on integers), parentheses for negatives `(1.500.000)`,
+ * and `-` for zero.
+ */
+export function formatIdrAccounting(n: number): { display: string; accounting: AccountingParts } {
+  if (!Number.isFinite(n)) {
+    return { display: "#NUM!", accounting: { prefix: "Rp", value: "#NUM!" } };
+  }
+  const rounded = Math.round(n * 100) / 100;
+  if (rounded === 0 || Object.is(rounded, -0)) {
+    return { display: "Rp -", accounting: { prefix: "Rp", value: "-" } };
+  }
+  const abs = Math.abs(rounded);
+  const fixed = abs < 1e20 ? abs.toFixed(2) : String(Math.round(abs));
+  const [intStr, decStr] = fixed.split(".");
+  const groupedInt = intStr.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const trimmedDec = decStr ? decStr.replace(/0+$/, "") : "";
+  const formattedAbs = trimmedDec ? `${groupedInt},${trimmedDec}` : groupedInt;
+  const value = rounded < 0 ? `(${formattedAbs})` : formattedAbs;
+  return {
+    display: `Rp ${value}`,
+    accounting: { prefix: "Rp", value },
+  };
+}
+
 function parseNumericLiteral(raw: string): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -396,14 +451,24 @@ export function evaluateSheet(doc: SheetDocument): Map<string, EvaluatedCell> {
     if (existing) return existing;
 
     const raw = doc.cells[ref] ?? "";
+    const cellFormat = doc.formats?.[ref];
     if (!raw.startsWith("=")) {
       const num = parseNumericLiteral(raw);
+      let display = num !== null ? formatNumber(num) : raw;
+      let accounting: AccountingParts | undefined;
+      if (num !== null && cellFormat === "idr") {
+        const idr = formatIdrAccounting(num);
+        display = idr.display;
+        accounting = idr.accounting;
+      }
       const result: EvaluatedCell = {
         raw,
         value: num !== null ? num : raw === "" ? null : raw,
-        display: num !== null ? formatNumber(num) : raw,
+        display,
         isFormula: false,
         isNumeric: num !== null,
+        ...(cellFormat ? { format: cellFormat } : {}),
+        ...(accounting ? { accounting } : {}),
       };
       cache.set(ref, result);
       return result;
@@ -417,22 +482,31 @@ export function evaluateSheet(doc: SheetDocument): Map<string, EvaluatedCell> {
     try {
       const tokens = tokenizeFormula(raw.slice(1));
       const val = evalTokens(tokens);
-      const display =
-        val === null
-          ? ""
-          : typeof val === "number"
-            ? formatNumber(val)
-            : typeof val === "boolean"
-              ? val
-                ? "TRUE"
-                : "FALSE"
-              : val;
+      let display: string;
+      let accounting: AccountingParts | undefined;
+      if (val === null) {
+        display = "";
+      } else if (typeof val === "number") {
+        if (cellFormat === "idr") {
+          const idr = formatIdrAccounting(val);
+          display = idr.display;
+          accounting = idr.accounting;
+        } else {
+          display = formatNumber(val);
+        }
+      } else if (typeof val === "boolean") {
+        display = val ? "TRUE" : "FALSE";
+      } else {
+        display = val;
+      }
       const result: EvaluatedCell = {
         raw,
         value: val,
         display,
         isFormula: true,
         isNumeric: typeof val === "number",
+        ...(cellFormat ? { format: cellFormat } : {}),
+        ...(accounting ? { accounting } : {}),
       };
       cache.set(ref, result);
       return result;
@@ -445,6 +519,7 @@ export function evaluateSheet(doc: SheetDocument): Map<string, EvaluatedCell> {
         error: code,
         isFormula: true,
         isNumeric: false,
+        ...(cellFormat ? { format: cellFormat } : {}),
       };
       cache.set(ref, result);
       return result;
@@ -678,7 +753,16 @@ export function evaluateSheet(doc: SheetDocument): Map<string, EvaluatedCell> {
   return cache;
 }
 
-/** Shifts cell coordinates & basic A1 references when inserting or deleting a row/column. */
+function withCleanFormats(doc: SheetDocument, nextFormats: Record<string, CellFormatKind>): SheetDocument {
+  if (Object.keys(nextFormats).length === 0) {
+    const rest = { ...doc };
+    delete rest.formats;
+    return rest;
+  }
+  return { ...doc, formats: nextFormats };
+}
+
+/** Shifts cell coordinates, formats, & basic A1 references when inserting or deleting a row/column. */
 export function shiftSheetAxis(
   doc: SheetDocument,
   axis: "row" | "col",
@@ -703,17 +787,29 @@ export function shiftSheetAxis(
     });
   };
 
+  const shiftKey = (pos: CellCoord): string | null => {
+    if (axis === "row") {
+      if (delta === -1 && pos.row === at) return null;
+      return formatCellRef(pos.col, pos.row >= at ? pos.row + delta : pos.row);
+    }
+    if (delta === -1 && pos.col === at) return null;
+    return formatCellRef(pos.col >= at ? pos.col + delta : pos.col, pos.row);
+  };
+
   for (const [key, raw] of Object.entries(doc.cells)) {
     const pos = parseCellRef(key);
     if (!pos) continue;
-    if (axis === "row") {
-      if (delta === -1 && pos.row === at) continue;
-      const nr = pos.row >= at ? pos.row + delta : pos.row;
-      nextCells[formatCellRef(pos.col, nr)] = shiftFormula(raw);
-    } else {
-      if (delta === -1 && pos.col === at) continue;
-      const nc = pos.col >= at ? pos.col + delta : pos.col;
-      nextCells[formatCellRef(nc, pos.row)] = shiftFormula(raw);
+    const target = shiftKey(pos);
+    if (target) nextCells[target] = shiftFormula(raw);
+  }
+
+  const nextFormats: Record<string, CellFormatKind> = {};
+  if (doc.formats) {
+    for (const [key, fmt] of Object.entries(doc.formats)) {
+      const pos = parseCellRef(key);
+      if (!pos) continue;
+      const target = shiftKey(pos);
+      if (target) nextFormats[target] = fmt;
     }
   }
 
@@ -728,15 +824,18 @@ export function shiftSheetAxis(
     }
   }
 
-  return {
-    ...doc,
-    columns: nextCols,
-    cells: nextCells,
-    rowCount:
-      axis === "row" ? Math.max(MIN_GRID_ROWS, (doc.rowCount ?? MIN_GRID_ROWS) + delta) : doc.rowCount,
-    colCount:
-      axis === "col" ? Math.max(MIN_GRID_COLS, (doc.colCount ?? MIN_GRID_COLS) + delta) : doc.colCount,
-  };
+  return withCleanFormats(
+    {
+      ...doc,
+      columns: nextCols,
+      cells: nextCells,
+      rowCount:
+        axis === "row" ? Math.max(MIN_GRID_ROWS, (doc.rowCount ?? MIN_GRID_ROWS) + delta) : doc.rowCount,
+      colCount:
+        axis === "col" ? Math.max(MIN_GRID_COLS, (doc.colCount ?? MIN_GRID_COLS) + delta) : doc.colCount,
+    },
+    nextFormats
+  );
 }
 
 export interface CellCoord {
@@ -791,12 +890,85 @@ export function serializeSelectionTsv(
   return lines.join("\n");
 }
 
+export interface SelectionCopyPayload {
+  tsv: string;
+  rawRows: string[][];
+  formatRows: (CellFormatKind | undefined)[][];
+}
+
+/** Captures display TSV for external apps plus raw strings and formats for internal paste. */
+export function buildSelectionCopyPayload(
+  doc: SheetDocument,
+  evaluated: ReadonlyMap<string, EvaluatedCell>,
+  range: CellRange
+): SelectionCopyPayload {
+  const rawRows: string[][] = [];
+  const formatRows: (CellFormatKind | undefined)[][] = [];
+  for (let r = range.startRow; r <= range.endRow; r++) {
+    const rawLine: string[] = [];
+    const fmtLine: (CellFormatKind | undefined)[] = [];
+    for (let c = range.startCol; c <= range.endCol; c++) {
+      const ref = formatCellRef(c, r);
+      rawLine.push(doc.cells[ref] ?? "");
+      fmtLine.push(doc.formats?.[ref]);
+    }
+    rawRows.push(rawLine);
+    formatRows.push(fmtLine);
+  }
+  return {
+    tsv: serializeSelectionTsv(doc, evaluated, range),
+    rawRows,
+    formatRows,
+  };
+}
+
+/** Returns true if every non-empty cell in `range` (or every cell if all empty) uses IDR format. */
+export function isRangeFormattedIdr(doc: SheetDocument, range: CellRange): boolean {
+  const formats = doc.formats;
+  if (!formats) return false;
+  let hasNonEmpty = false;
+  let allNonEmptyIdr = true;
+  let allCellsIdr = true;
+
+  for (let r = range.startRow; r <= range.endRow; r++) {
+    for (let c = range.startCol; c <= range.endCol; c++) {
+      const ref = formatCellRef(c, r);
+      const isIdr = formats[ref] === "idr";
+      if (!isIdr) allCellsIdr = false;
+      if ((doc.cells[ref] ?? "") !== "") {
+        hasNonEmpty = true;
+        if (!isIdr) allNonEmptyIdr = false;
+      }
+    }
+  }
+  return hasNonEmpty ? allNonEmptyIdr : allCellsIdr;
+}
+
+/** Toggles IDR Accounting format across every cell in `range`. */
+export function toggleCellRangeIdrFormat(doc: SheetDocument, range: CellRange): SheetDocument {
+  const turnOff = isRangeFormattedIdr(doc, range);
+  const nextFormats: Record<string, CellFormatKind> = { ...(doc.formats ?? {}) };
+  for (let r = range.startRow; r <= range.endRow; r++) {
+    for (let c = range.startCol; c <= range.endCol; c++) {
+      const ref = formatCellRef(c, r);
+      if (turnOff) {
+        delete nextFormats[ref];
+      } else {
+        nextFormats[ref] = "idr";
+      }
+    }
+  }
+  return withCleanFormats(doc, nextFormats);
+}
+
+/** Clears cell contents AND resets any IDR formatting inside `range` back to plain. */
 export function clearCellRange(
   doc: SheetDocument,
   range: CellRange
 ): { doc: SheetDocument; changed: boolean } {
   let changed = false;
   const nextCells = { ...doc.cells };
+  const nextFormats: Record<string, CellFormatKind> = { ...(doc.formats ?? {}) };
   for (let r = range.startRow; r <= range.endRow; r++) {
     for (let c = range.startCol; c <= range.endCol; c++) {
       const ref = formatCellRef(c, r);
@@ -804,30 +976,48 @@ export function clearCellRange(
         delete nextCells[ref];
         changed = true;
       }
+      if (ref in nextFormats) {
+        delete nextFormats[ref];
+        changed = true;
+      }
     }
   }
   if (!changed) return { doc, changed: false };
-  return { doc: { ...doc, cells: nextCells }, changed: true };
+  return { doc: withCleanFormats({ ...doc, cells: nextCells }, nextFormats), changed: true };
 }
 
 export function pasteMatrixIntoRange(
   doc: SheetDocument,
   range: CellRange,
-  rows: readonly (readonly string[])[]
+  rows: readonly (readonly string[])[],
+  sourceFormats?: readonly (readonly (CellFormatKind | undefined)[])[]
 ): { doc: SheetDocument; nextAnchor: CellCoord; nextFocus: CellCoord } {
   const nextCells = { ...doc.cells };
+  const nextFormats: Record<string, CellFormatKind> = { ...(doc.formats ?? {}) };
+  const applyFormatAt = (ref: string, val: string, srcFmt: CellFormatKind | undefined) => {
+    if (val === "") {
+      if (!srcFmt) delete nextFormats[ref];
+      else nextFormats[ref] = srcFmt;
+    } else if (sourceFormats) {
+      if (srcFmt) nextFormats[ref] = srcFmt;
+      else delete nextFormats[ref];
+    }
+  };
+
   const isSingleSource = rows.length === 1 && rows[0].length === 1;
   if (isSingleSource && !isSingleCellRange(range)) {
     const val = rows[0][0];
+    const fmt = sourceFormats?.[0]?.[0];
     for (let r = range.startRow; r <= range.endRow; r++) {
       for (let c = range.startCol; c <= range.endCol; c++) {
         const ref = formatCellRef(c, r);
         if (val === "") delete nextCells[ref];
         else nextCells[ref] = val;
+        applyFormatAt(ref, val, fmt);
       }
     }
     return {
-      doc: { ...doc, cells: nextCells },
+      doc: withCleanFormats({ ...doc, cells: nextCells }, nextFormats),
       nextAnchor: { col: range.startCol, row: range.startRow },
       nextFocus: { col: range.endCol, row: range.endRow },
     };
@@ -841,16 +1031,77 @@ export function pasteMatrixIntoRange(
       const val = rows[r][c];
       if (val === "") delete nextCells[ref];
       else nextCells[ref] = val;
+      applyFormatAt(ref, val, sourceFormats?.[r]?.[c]);
     }
   }
   return {
-    doc: { ...doc, cells: nextCells },
+    doc: withCleanFormats({ ...doc, cells: nextCells }, nextFormats),
     nextAnchor: { col: range.startCol, row: range.startRow },
     nextFocus: {
       col: range.startCol + Math.max(0, maxCols - 1),
       row: range.startRow + Math.max(0, rows.length - 1),
     },
   };
+}
+
+export type CellTextWidthMeasurer = (text: string, style: { isMono: boolean; isHeader: boolean }) => number;
+
+function defaultMeasureTextWidth(text: string, style: { isMono: boolean; isHeader: boolean }): number {
+  const perChar = style.isHeader ? 7.2 : style.isMono ? 7.6 : 7.1;
+  return text.length * perChar;
+}
+
+/** Computes the clamped pixel width (`MIN_COL_WIDTH..MAX_COL_WIDTH`) needed to fit a column's header and contents. */
+export function computeAutoFitColumnWidth(
+  doc: SheetDocument,
+  evaluated: ReadonlyMap<string, EvaluatedCell>,
+  colIdx: number,
+  measureTextWidth: CellTextWidthMeasurer = defaultMeasureTextWidth
+): number {
+  const headerLabel = colIndexToLabel(colIdx);
+  let widest = measureTextWidth(headerLabel, { isMono: false, isHeader: true }) + 24;
+
+  for (const [key, raw] of Object.entries(doc.cells)) {
+    if (raw === "") continue;
+    const pos = parseCellRef(key);
+    if (!pos || pos.col !== colIdx) continue;
+    const normKey = formatCellRef(pos.col, pos.row);
+    const cell = evaluated.get(normKey);
+    let contentWidth: number;
+    if (cell?.accounting) {
+      const prefixW = measureTextWidth(cell.accounting.prefix, { isMono: true, isHeader: false });
+      const valueW = measureTextWidth(cell.accounting.value, { isMono: true, isHeader: false });
+      contentWidth = prefixW + 12 + valueW + 24;
+    } else {
+      const text = cell?.display ?? raw;
+      const isMono = Boolean(cell?.isNumeric || cell?.error);
+      contentWidth = measureTextWidth(text, { isMono, isHeader: false }) + 24;
+    }
+    if (contentWidth > widest) widest = contentWidth;
+  }
+
+  return Math.min(MAX_COL_WIDTH, Math.max(MIN_COL_WIDTH, Math.ceil(widest)));
+}
+
+/** Auto-fits one or more columns based on their evaluated content widths. */
+export function autoFitColumns(
+  doc: SheetDocument,
+  evaluated: ReadonlyMap<string, EvaluatedCell>,
+  colIndices: readonly number[],
+  measureTextWidth: CellTextWidthMeasurer = defaultMeasureTextWidth
+): { doc: SheetDocument; changed: boolean } {
+  let changed = false;
+  const nextCols: Record<number, number> = { ...doc.columns };
+  for (const colIdx of colIndices) {
+    if (colIdx < 0) continue;
+    const nextWidth = computeAutoFitColumnWidth(doc, evaluated, colIdx, measureTextWidth);
+    if (nextCols[colIdx] !== nextWidth) {
+      nextCols[colIdx] = nextWidth;
+      changed = true;
+    }
+  }
+  if (!changed) return { doc, changed: false };
+  return { doc: { ...doc, columns: nextCols }, changed: true };
 }
 
 export interface FormulaDefinition {

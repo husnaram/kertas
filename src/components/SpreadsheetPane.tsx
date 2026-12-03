@@ -8,9 +8,12 @@ import {
   MIN_COL_WIDTH,
   MIN_GRID_COLS,
   MIN_GRID_ROWS,
+  SelectionCopyPayload,
   SheetDocument,
   applyFormulaAutocomplete,
   applyFormulaReference,
+  autoFitColumns,
+  buildSelectionCopyPayload,
   clearCellRange,
   colIndexToLabel,
   evaluateSheet,
@@ -20,6 +23,7 @@ import {
   isCellInRange,
   isCsvPath,
   isFormulaDraft,
+  isRangeFormattedIdr,
   isSingleCellRange,
   normalizeRange,
   normalizeFormulaOnCommit,
@@ -28,10 +32,10 @@ import {
   parseSheet,
   pasteMatrixIntoRange,
   serializeCsv,
-  serializeSelectionTsv,
   serializeSheet,
   sheetToGridStrings,
   shiftSheetAxis,
+  toggleCellRangeIdrFormat,
 } from "@/lib/spreadsheet";
 import { fileNameOf } from "@/lib/media";
 import { report } from "@/lib/notices";
@@ -70,11 +74,14 @@ function SpreadsheetBody({
   const [formulaPickRange, setFormulaPickRange] = useState<CellRange | null>(null);
   const [undoStack, setUndoStack] = useState<SheetDocument[]>([]);
   const [redoStack, setRedoStack] = useState<SheetDocument[]>([]);
+  const [csvColumns, setCsvColumns] = useState<Record<number, number>>({});
 
   const gridRef = useRef<HTMLDivElement>(null);
   const cellInputRef = useRef<HTMLInputElement>(null);
   const formulaInputRef = useRef<HTMLInputElement>(null);
   const csvFileInputRef = useRef<HTMLInputElement>(null);
+  const measureCanvasRef = useRef<CanvasRenderingContext2D | null>(null);
+  const lastCopiedRef = useRef<SelectionCopyPayload | null>(null);
   const activeInputTargetRef = useRef<"cell" | "formula">("cell");
   const formulaPickRef = useRef<{
     anchor: CellCoord;
@@ -150,9 +157,22 @@ function SpreadsheetBody({
       const ref = formatCellRef(col, row);
       if ((doc.cells[ref] ?? "") === raw) return;
       const nextCells = { ...doc.cells };
-      if (raw === "") delete nextCells[ref];
-      else nextCells[ref] = raw;
-      commitDoc({ ...doc, cells: nextCells });
+      let nextFormats = doc.formats;
+      if (raw === "") {
+        delete nextCells[ref];
+        if (nextFormats && ref in nextFormats) {
+          nextFormats = { ...nextFormats };
+          delete nextFormats[ref];
+          if (Object.keys(nextFormats).length === 0) nextFormats = undefined;
+        }
+      } else {
+        nextCells[ref] = raw;
+      }
+      commitDoc({
+        ...doc,
+        cells: nextCells,
+        ...(nextFormats ? { formats: nextFormats } : { formats: undefined }),
+      });
     },
     [doc, commitDoc]
   );
@@ -363,23 +383,119 @@ function SpreadsheetBody({
   const selectionRefLabel = useMemo(() => formatRangeRef(selectionRange), [selectionRange]);
   const activeRef = formatCellRef(anchor.col, anchor.row);
   const activeRaw = doc.cells[activeRef] ?? "";
+  const selectionIsIdr = useMemo(
+    () => !csvMode && isRangeFormattedIdr(doc, selectionRange),
+    [csvMode, doc, selectionRange]
+  );
+
+  const measureCellTextWidth = useCallback((text: string, style: { isMono: boolean; isHeader: boolean }) => {
+    const fallback = text.length * (style.isHeader ? 7.2 : style.isMono ? 7.6 : 7.1);
+    if (typeof document === "undefined") return fallback;
+    if (!measureCanvasRef.current) {
+      const canvas = document.createElement("canvas");
+      measureCanvasRef.current = canvas.getContext("2d");
+    }
+    const ctx = measureCanvasRef.current;
+    if (!ctx) return fallback;
+    const rootStyle = gridRef.current ? getComputedStyle(gridRef.current) : null;
+    const uiFont = rootStyle?.fontFamily || "Inter, system-ui, sans-serif";
+    const monoFont = rootStyle
+      ? rootStyle.getPropertyValue("--nuza-code-font").trim() || "ui-monospace, monospace"
+      : "ui-monospace, monospace";
+    ctx.font = style.isHeader
+      ? `500 11px ${uiFont}`
+      : style.isMono
+        ? `400 12px ${monoFont}`
+        : `400 12px ${uiFont}`;
+    const width = ctx.measureText(text).width;
+    return width > 0 ? width : fallback;
+  }, []);
 
   function startResizeColumn(colIdx: number, startX: number) {
-    const startWidth = doc.columns[colIdx] ?? DEFAULT_COL_WIDTH;
+    const startWidth = csvMode
+      ? (csvColumns[colIdx] ?? doc.columns[colIdx] ?? DEFAULT_COL_WIDTH)
+      : (doc.columns[colIdx] ?? DEFAULT_COL_WIDTH);
+    const startDoc = doc;
+    let didDrag = false;
+    let latestWidth = startWidth;
+
     const onMove = (ev: PointerEvent) => {
-      const nextWidth = Math.min(
+      if (!didDrag && Math.abs(ev.clientX - startX) < 2) return;
+      didDrag = true;
+      latestWidth = Math.min(
         MAX_COL_WIDTH,
         Math.max(MIN_COL_WIDTH, Math.round(startWidth + ev.clientX - startX))
       );
-      const nextDoc: SheetDocument = { ...doc, columns: { ...doc.columns, [colIdx]: nextWidth } };
-      onChange(path, serializeSheet(nextDoc, csvMode));
+      if (csvMode) {
+        setCsvColumns((prev) => ({ ...prev, [colIdx]: latestWidth }));
+      } else {
+        const nextDoc: SheetDocument = {
+          ...startDoc,
+          columns: { ...startDoc.columns, [colIdx]: latestWidth },
+        };
+        onChange(path, serializeSheet(nextDoc, csvMode));
+      }
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      if (didDrag && !csvMode && latestWidth !== startWidth) {
+        setUndoStack((prev) => [...prev.slice(-(MAX_UNDO - 1)), startDoc]);
+        setRedoStack([]);
+      }
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+  }
+
+  function autoFitColumn(colIdx: number) {
+    const isMultiColSelected =
+      selectionRange.startRow === 0 &&
+      selectionRange.endRow >= rowsCount - 1 &&
+      selectionRange.endCol > selectionRange.startCol &&
+      colIdx >= selectionRange.startCol &&
+      colIdx <= selectionRange.endCol;
+    const targetCols = isMultiColSelected
+      ? Array.from(
+          { length: selectionRange.endCol - selectionRange.startCol + 1 },
+          (_, idx) => selectionRange.startCol + idx
+        )
+      : [colIdx];
+
+    if (csvMode) {
+      const baseDoc: SheetDocument = { ...doc, columns: { ...doc.columns, ...csvColumns } };
+      const fitted = autoFitColumns(baseDoc, evaluated, targetCols, measureCellTextWidth);
+      if (fitted.changed) setCsvColumns(fitted.doc.columns);
+      return;
+    }
+
+    const fitted = autoFitColumns(doc, evaluated, targetCols, measureCellTextWidth);
+    if (fitted.changed) commitDoc(fitted.doc);
+  }
+
+  function handleToggleIdrFormat() {
+    if (csvMode) return;
+    let baseDoc = doc;
+    if (editing) {
+      const normalizedDraft = normalizeFormulaOnCommit(editing.draft);
+      const editRef = formatCellRef(editing.col, editing.row);
+      if ((doc.cells[editRef] ?? "") !== normalizedDraft) {
+        const nextCells = { ...doc.cells };
+        if (normalizedDraft === "") delete nextCells[editRef];
+        else nextCells[editRef] = normalizedDraft;
+        baseDoc = { ...doc, cells: nextCells };
+      }
+      setEditing(null);
+      setAcDismissed(false);
+      formulaPickRef.current = null;
+      setFormulaPickRange(null);
+    }
+    const targetRange =
+      editing && isSingleCellRange(selectionRange)
+        ? normalizeRange({ col: editing.col, row: editing.row }, { col: editing.col, row: editing.row })
+        : selectionRange;
+    commitDoc(toggleCellRangeIdrFormat(baseDoc, targetRange));
+    requestAnimationFrame(() => gridRef.current?.focus());
   }
 
   function exportCsvDownload() {
@@ -427,14 +543,16 @@ function SpreadsheetBody({
     }
     if (mod && event.key.toLowerCase() === "c") {
       event.preventDefault();
-      const text = serializeSelectionTsv(doc, evaluated, selectionRange);
-      void navigator.clipboard?.writeText(text).catch(() => {});
+      const payload = buildSelectionCopyPayload(doc, evaluated, selectionRange);
+      lastCopiedRef.current = payload;
+      void navigator.clipboard?.writeText(payload.tsv).catch(() => {});
       return;
     }
     if (mod && event.key.toLowerCase() === "x") {
       event.preventDefault();
-      const text = serializeSelectionTsv(doc, evaluated, selectionRange);
-      void navigator.clipboard?.writeText(text).catch(() => {});
+      const payload = buildSelectionCopyPayload(doc, evaluated, selectionRange);
+      lastCopiedRef.current = payload;
+      void navigator.clipboard?.writeText(payload.tsv).catch(() => {});
       const cleared = clearCellRange(doc, selectionRange);
       if (cleared.changed) commitDoc(cleared.doc);
       return;
@@ -446,11 +564,20 @@ function SpreadsheetBody({
         .then((text) => {
           if (!text) return;
           const normalized = text.replace(/\r\n/g, "\n").replace(/\n$/, "");
-          const rows = normalized.includes("\t")
-            ? normalized.split("\n").map((r) => r.split("\t"))
-            : parseCsv(normalized);
+          const internal =
+            lastCopiedRef.current && lastCopiedRef.current.tsv === normalized ? lastCopiedRef.current : null;
+          const rows = internal
+            ? internal.rawRows
+            : normalized.includes("\t")
+              ? normalized.split("\n").map((r) => r.split("\t"))
+              : parseCsv(normalized);
           if (rows.length === 0) return;
-          const pasted = pasteMatrixIntoRange(doc, selectionRange, rows);
+          const pasted = pasteMatrixIntoRange(
+            doc,
+            selectionRange,
+            rows,
+            internal ? internal.formatRows : undefined
+          );
           commitDoc(pasted.doc);
           setAnchor(pasted.nextAnchor);
           setFocus(pasted.nextFocus);
@@ -622,6 +749,24 @@ function SpreadsheetBody({
           <span className="mx-0.5 h-3.5 w-px bg-[var(--sn-border)]" />
           <button
             type="button"
+            disabled={csvMode}
+            aria-pressed={selectionIsIdr}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleToggleIdrFormat}
+            title={
+              csvMode ? "Format Rupiah hanya tersimpan di file .sheet.json" : "Format Accounting Rupiah (Rp)"
+            }
+            className={`sn-icon-btn px-1.5 py-0.5 font-mono text-[11px] font-medium disabled:opacity-35 ${
+              selectionIsIdr
+                ? "border-[var(--nuza-accent)]/60 bg-[var(--nuza-accent)]/20 text-[var(--nuza-accent)]"
+                : ""
+            }`}
+          >
+            Rp
+          </button>
+          <span className="mx-0.5 h-3.5 w-px bg-[var(--sn-border)]" />
+          <button
+            type="button"
             onClick={() => commitDoc(shiftSheetAxis(doc, "row", anchor.row + 1, 1))}
             title="Insert row below"
             className="sn-icon-btn px-1.5 py-0.5 text-[11px]"
@@ -718,7 +863,9 @@ function SpreadsheetBody({
                 className="sticky left-0 z-30 h-7 w-11 min-w-[44px] cursor-pointer border-b border-r border-[var(--sn-border)] bg-[var(--sn-nav-bg)] text-[10px] font-medium text-zinc-500 hover:bg-[var(--sn-contrast-bg)]"
               />
               {Array.from({ length: colsCount }, (_, c) => {
-                const width = doc.columns[c] ?? DEFAULT_COL_WIDTH;
+                const width = csvMode
+                  ? (csvColumns[c] ?? doc.columns[c] ?? DEFAULT_COL_WIDTH)
+                  : (doc.columns[c] ?? DEFAULT_COL_WIDTH);
                 const isActiveCol = c >= selectionRange.startCol && c <= selectionRange.endCol;
                 return (
                   <th
@@ -771,12 +918,18 @@ function SpreadsheetBody({
                     <span
                       role="separator"
                       aria-orientation="vertical"
+                      aria-label={`Resize column ${colIndexToLabel(c)}`}
+                      title={`Drag to resize or double-click to auto-fit column ${colIndexToLabel(c)}`}
                       onMouseDown={(e) => e.stopPropagation()}
                       onPointerDown={(e) => {
                         e.stopPropagation();
                         startResizeColumn(c, e.clientX);
                       }}
-                      className="absolute top-0 right-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[var(--nuza-accent)]/60"
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        autoFitColumn(c);
+                      }}
+                      className="absolute top-0 -right-[3px] bottom-0 z-10 w-[7px] cursor-col-resize hover:bg-[var(--nuza-accent)]/60"
                     />
                   </th>
                 );
@@ -842,7 +995,9 @@ function SpreadsheetBody({
                     const inFormulaPick = formulaPickRange ? isCellInRange(c, r, formulaPickRange) : false;
                     const isMultiRange = !isSingleCellRange(selectionRange);
                     const isEditingHere = editing?.col === c && editing?.row === r;
-                    const width = doc.columns[c] ?? DEFAULT_COL_WIDTH;
+                    const width = csvMode
+                      ? (csvColumns[c] ?? doc.columns[c] ?? DEFAULT_COL_WIDTH)
+                      : (doc.columns[c] ?? DEFAULT_COL_WIDTH);
 
                     const edgeShadows: string[] = [];
                     if (inFormulaPick) {
@@ -946,6 +1101,14 @@ function SpreadsheetBody({
                             }}
                             className="h-full w-full bg-transparent font-mono text-xs text-white outline-none"
                           />
+                        ) : cell?.accounting ? (
+                          <div
+                            title={cell.raw || undefined}
+                            className="flex h-full items-center justify-between gap-2 font-mono tabular-nums text-zinc-100"
+                          >
+                            <span className="shrink-0 text-zinc-400">{cell.accounting.prefix}</span>
+                            <span className="min-w-0 truncate text-right">{cell.accounting.value}</span>
+                          </div>
                         ) : (
                           <div
                             title={cell?.raw || undefined}

@@ -1,4 +1,5 @@
 import {
+  AccountingParts,
   CellRange,
   EvaluatedCell,
   SheetDocument,
@@ -23,7 +24,12 @@ export interface SheetPrintSlice {
   colHeaders: string[];
   rows: {
     rowLabel: number;
-    cells: { display: string; isNumeric: boolean; hasError: boolean }[];
+    cells: {
+      display: string;
+      isNumeric: boolean;
+      hasError: boolean;
+      accounting?: AccountingParts;
+    }[];
   }[];
 }
 
@@ -81,6 +87,7 @@ export function resolveSheetPrintSlice(
         display: cell?.display ?? "",
         isNumeric: cell?.isNumeric ?? false,
         hasError: Boolean(cell?.error),
+        ...(cell?.accounting ? { accounting: cell.accounting } : {}),
       });
     }
     rows.push({ rowLabel: r + 1, cells: rowCells });
@@ -107,10 +114,13 @@ export function spreadsheetToTypst(
 ): string {
   const slice = resolveSheetPrintSlice(doc, evaluated, selectionRange, options);
   const flipped = slice.resolvedOrientation === "landscape";
+  const hasAccounting = slice.rows.some((r) => r.cells.some((c) => Boolean(c.accounting)));
   const totalCols = slice.colHeaders.length + (options.showHeaders ? 1 : 0);
   const columnsExpr = options.showHeaders
     ? `(28pt, ${Array(slice.colHeaders.length).fill("1fr").join(", ")})`
-    : `${totalCols}`;
+    : hasAccounting
+      ? `(${Array(totalCols).fill("1fr").join(", ")})`
+      : `${totalCols}`;
   const strokeExpr = options.showGridlines ? `0.5pt + rgb("#cbd5e1")` : `(bottom: 0.4pt + rgb("#e2e8f0"))`;
 
   const entries: string[] = [];
@@ -135,6 +145,10 @@ export function spreadsheetToTypst(
       const escaped = escapeTypst(cell.display);
       if (cell.hasError) {
         rowEntries.push(`[#text(fill: rgb("#dc2626"), size: 8.5pt)[${escaped}]]`);
+      } else if (cell.accounting) {
+        rowEntries.push(
+          `[#box(width: 100%)[${escapeTypst(cell.accounting.prefix)} #h(1fr) ${escapeTypst(cell.accounting.value)}]]`
+        );
       } else if (cell.isNumeric) {
         rowEntries.push(`[#align(right)[${escaped}]]`);
       } else {
@@ -196,6 +210,9 @@ export function spreadsheetToPrintHtml(
       const rowHead = options.showHeaders ? `<th class="sheet-rowhead">${row.rowLabel}</th>` : "";
       const tds = row.cells
         .map((cell) => {
+          if (cell.accounting) {
+            return `<td class="sheet-acct"><span class="sheet-acct-wrap"><span>${escapeHtml(cell.accounting.prefix)}</span><span>${escapeHtml(cell.accounting.value)}</span></span></td>`;
+          }
           const cls = cell.hasError ? "sheet-err" : cell.isNumeric ? "sheet-num" : "";
           return `<td${cls ? ` class="${cls}"` : ""}>${escapeHtml(cell.display)}</td>`;
         })
